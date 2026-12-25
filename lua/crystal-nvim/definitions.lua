@@ -82,11 +82,14 @@ function M.setup(options)
       navigation.detach(event.buf)
     end,
   })
+  navigation.register_lsp_keys()
   vim.api.nvim_create_autocmd("LspAttach", {
     group = group,
     callback = function(event)
       vim.schedule(function()
-        navigation.reclaim(event.buf)
+        vim.schedule(function()
+          navigation.reclaim(event.buf)
+        end)
       end)
     end,
   })

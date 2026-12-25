@@ -204,6 +204,36 @@ function M.reclaim(bufnr)
   end
 end
 
+local function snacks_keymap()
+  local snacks = rawget(_G, "Snacks")
+  local ok, keymap = pcall(function()
+    return snacks and snacks.keymap
+  end)
+  return ok and type(keymap) == "table" and type(keymap.set) == "function" and keymap or nil
+end
+
+function M.register_lsp_keys()
+  local keymap = snacks_keymap()
+  if not keymap then
+    return
+  end
+  for _, name in ipairs(names) do
+    local lhs = keys[name]
+    if lhs then
+      keymap.set("n", lhs, handlers[name], {
+        lsp = {},
+        desc = "Crystal " .. name,
+        enabled = function(bufnr)
+          return keys[name] == lhs
+            and managed[bufnr] ~= nil
+            and not kept[bufnr][lhs]
+            and not lsp_handles(bufnr, methods[name])
+        end,
+      })
+    end
+  end
+end
+
 function M.detach(bufnr)
   managed[bufnr] = nil
   kept[bufnr] = nil

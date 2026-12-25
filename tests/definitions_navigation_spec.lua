@@ -96,6 +96,45 @@ describe("Crystal definition navigation", function()
       assert.equals("Crystal implementation", vim.fn.maparg("gD", "n", false, true).desc)
     end)
 
+    it("takes back keys mapped by another scheduled LspAttach handler", function()
+      local group = vim.api.nvim_create_augroup("CrystalNvimSpecLsp", { clear = true })
+      vim.api.nvim_create_autocmd("LspAttach", {
+        group = group,
+        callback = function(event)
+          vim.schedule(function()
+            vim.keymap.set("n", "gD", vim.lsp.buf.implementation, { buffer = event.buf, desc = "Goto Implementation" })
+          end)
+        end,
+      })
+
+      attach_lsp()
+      vim.api.nvim_del_augroup_by_id(group)
+
+      assert.equals("Crystal implementation", vim.fn.maparg("gD", "n", false, true).desc)
+    end)
+
+    it("registers its keys with Snacks so LazyVim's LSP keys yield in Crystal buffers", function()
+      local registered = {}
+      _G.Snacks = {
+        keymap = {
+          set = function(mode, lhs, rhs, opts)
+            registered[lhs] = { mode = mode, rhs = rhs, opts = opts }
+          end,
+        },
+      }
+      definitions.setup()
+      _G.Snacks = nil
+      local other = vim.api.nvim_create_buf(true, false)
+
+      assert.equals("n", registered.gD.mode)
+      assert.same({}, registered.gD.opts.lsp)
+      assert.is_true(registered.gD.opts.enabled(buffer))
+      assert.is_false(registered.gD.opts.enabled(other))
+      supported["textDocument/implementation"] = true
+      assert.is_false(registered.gD.opts.enabled(buffer))
+      vim.api.nvim_buf_delete(other, { force = true })
+    end)
+
     it("leaves keys to an LSP that supports the method", function()
       supported["textDocument/implementation"] = true
       vim.keymap.set("n", "gD", vim.lsp.buf.implementation, { buffer = buffer, desc = "Goto Implementation" })
