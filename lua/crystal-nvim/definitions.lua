@@ -308,12 +308,7 @@ local function stored_symbols(index)
   return symbols
 end
 
-function M.root(path)
-  local current = vim.fn.fnamemodify(path, ":p")
-  if not current:match("/$") then
-    current = vim.fs.dirname(current)
-  end
-  current = resolve_path(current)
+local function directory_root(current, fallback)
   local git_root
 
   while current and current ~= "" do
@@ -330,7 +325,20 @@ function M.root(path)
     current = parent
   end
 
-  return git_root or resolve_path(vim.fn.fnamemodify(path, ":p:h"))
+  return git_root or fallback
+end
+
+local function resolved_root(path)
+  local directory = vim.fs.dirname(path)
+  return directory_root(directory, directory)
+end
+
+function M.root(path)
+  local current = vim.fn.fnamemodify(path, ":p")
+  if not current:match("/$") then
+    current = vim.fs.dirname(current)
+  end
+  return directory_root(resolve_path(current)) or resolve_path(vim.fn.fnamemodify(path, ":p:h"))
 end
 
 local function file_signature(path)
@@ -1099,13 +1107,13 @@ end
 
 local function required_path(root, cache, path, require_path)
   if require_path:sub(1, 1) == "." then
-    local resolved = resolve_require({ { base = vim.fs.dirname(path), boundary = M.root(path) } }, require_path)
+    local resolved = resolve_require({ { base = vim.fs.dirname(path), boundary = resolved_root(path) } }, require_path)
     if resolved then
       return resolved
     end
     return nil, require_path:match("/%*%*?$") and "missing relative directory" or "missing relative source"
   end
-  local owner = M.root(path)
+  local owner = resolved_root(path)
   local shard, nested = require_path:match("^([^/]+)/(.+)$")
   if shard then
     if not declared_dependencies(owner, cache)[shard] and standard_library_require_path(require_path) then
@@ -1145,7 +1153,7 @@ local function required_paths(root, cache, path, source, bufnr)
     end
   end
   local function signature(current_path)
-    local owner = M.root(current_path)
+    local owner = resolved_root(current_path)
     local dependencies = table.concat({
       file_signature(vim.fs.joinpath(owner, "shard.yml")) or "",
       file_signature(vim.fs.joinpath(owner, "shard.lock")) or "",
