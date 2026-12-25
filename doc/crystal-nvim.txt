@@ -36,19 +36,11 @@ require("crystal-nvim").setup({opts})
     |crystal-nvim-options|. Unknown options and wrong types raise an error.
     Calling it again applies the new options.
 
-Example with lazy.nvim: >lua
-    return {
-      "LolsonX/crystal.nvim",
-      dependencies = {
-        "mfussenegger/nvim-lint",
-        "stevearc/conform.nvim",
-        "nvim-treesitter/nvim-treesitter",
-        "RRethy/nvim-treesitter-endwise",
-      },
-      config = function()
-        require("crystal-nvim").setup()
-      end,
-    }
+                                                        *crystal-nvim-lazy*
+With lazy.nvim the plugin's `lazy.lua` spec loads it on the `crystal`
+filetype, calls setup with `opts`, installs nvim-treesitter-endwise and adds
+`crystal` to nvim-treesitter's `ensure_installed`: >lua
+    return { "LolsonX/crystal.nvim", opts = {} }
 <
 ==============================================================================
 3. OPTIONS                                              *crystal-nvim-options*
@@ -110,8 +102,8 @@ definitions.cache_dir ~
                                    *crystal-nvim-options-definitions.mappings*
 definitions.mappings ~
     table with the keys `definition` (default `"gd"`) and `implementation`
-    (default `"gD"`). Each value is a key sequence or `false` to disable
-    that mapping. See |crystal-nvim-mappings|.
+    (default `"gD"`, or `"gI"` under LazyVim). Each value is a key sequence
+    or `false` to disable that mapping. See |crystal-nvim-mappings|.
 
 ==============================================================================
 4. DEFINITIONS                                      *crystal-nvim-definitions*
@@ -148,15 +140,23 @@ index still building, or a missing Crystal parser. Jumps are recorded in the
                                                            *crystal-nvim-gd*
 gd                      Jump to the declaration under the cursor.
 
-                                                           *crystal-nvim-gD*
+                                                 *crystal-nvim-gD* *crystal-nvim-gI*
 gD                      Jump to the implementation of the method under the
                         cursor in the enclosing class, its superclasses and
-                        its included or extended modules.
+                        its included or extended modules. Under LazyVim the
+                        key is `gI`.
 
 Both mappings are buffer-local to Crystal buffers. A key the buffer already
-maps, for example an LSP `gd`, is kept and a debug message names the
+maps when crystal.nvim attaches is kept and a debug message names the
 option to change. Change or disable the keys with
 |crystal-nvim-options-definitions.mappings|.
+
+                                                    *crystal-nvim-lsp-keys*
+When an LSP client attaches and replaces one of these keys, crystal.nvim
+takes the key back unless an attached client supports the method
+(`textDocument/definition` or `textDocument/implementation`). LazyVim maps
+its LSP keys for every server, so a server without Crystal support would
+otherwise hide the mappings.
 
                                                 *<Plug>(crystal-definition)*
 <Plug>(crystal-definition)

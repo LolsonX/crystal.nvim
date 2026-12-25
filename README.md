@@ -8,30 +8,35 @@ Crystal language support for Neovim.
 - **Formatting**: `crystal tool format` via [conform.nvim](https://github.com/stevearc/conform.nvim)
 - **Treesitter**: Crystal parser from [crystal-lang-tools/tree-sitter-crystal](https://github.com/crystal-lang-tools/tree-sitter-crystal)
 - **Endwise**: Auto-insert `end` keywords via [nvim-treesitter-endwise](https://github.com/RRethy/nvim-treesitter-endwise) with Crystal-specific queries
-- **Definitions**: `gd` for declarations and `gD` for implementations, without an LSP client
+- **Definitions**: `gd` for declarations and `gD` (`gI` under LazyVim) for implementations, without an LSP client
 - **Tags**: `<C-]>`, `:tag` and `:tjump` use the same lookup through `tagfunc`
 - **Filetypes**: `crystal` and `.cr` files
 
 ## Installation
 
-### Setup
+### lazy.nvim and LazyVim
 
-Call `setup()` from your plugin manager configuration. crystal.nvim does nothing until you call it.
+The plugin ships a `lazy.lua` spec, so one line is enough:
 
 ```lua
 -- lua/plugins/crystal.lua
-return {
-  "LolsonX/crystal.nvim",
-  dependencies = {
-    "mfussenegger/nvim-lint",
-    "stevearc/conform.nvim",
-    "nvim-treesitter/nvim-treesitter",
-    "RRethy/nvim-treesitter-endwise",
-  },
-  config = function()
-    require("crystal-nvim").setup()
-  end,
-}
+return { "LolsonX/crystal.nvim" }
+```
+
+It loads on the `crystal` filetype, calls `setup()` with `opts`, installs nvim-treesitter-endwise and adds `crystal` to nvim-treesitter's `ensure_installed`. Pass options through `opts`:
+
+```lua
+return { "LolsonX/crystal.nvim", opts = { definitions = { stdlib = false } } }
+```
+
+Under LazyVim the implementation mapping defaults to `gI`, matching LazyVim's LSP keys, and `gD` stays LazyVim's declaration key. LazyVim maps `gI` and `gD` to LSP calls whenever any server attaches, even one without Crystal support. crystal.nvim takes back its keys when no attached server supports the method, and leaves them to a server that does.
+
+### Other plugin managers
+
+Call `setup()` yourself. crystal.nvim does nothing until you call it.
+
+```lua
+require("crystal-nvim").setup()
 ```
 
 Full documentation: `:h crystal-nvim`.

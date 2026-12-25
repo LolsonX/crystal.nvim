@@ -82,6 +82,17 @@ function M.setup(options)
       navigation.detach(event.buf)
     end,
   })
+  navigation.register_lsp_keys()
+  vim.api.nvim_create_autocmd("LspAttach", {
+    group = group,
+    callback = function(event)
+      vim.schedule(function()
+        vim.schedule(function()
+          navigation.reclaim(event.buf)
+        end)
+      end)
+    end,
+  })
   vim.api.nvim_create_autocmd("FileType", {
     group = group,
     pattern = "crystal",
