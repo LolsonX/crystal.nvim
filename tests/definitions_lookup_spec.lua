@@ -100,6 +100,36 @@ describe("Crystal definition lookup", function()
     assert.equals(2, target.row)
   end)
 
+  it("keeps predicate and bang suffixes apart from plain method names", function()
+    vim.api.nvim_buf_set_name(buffer, root .. "/src/predicates.cr")
+    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, {
+      "class Box",
+      "  def empty?",
+      "  end",
+      "  def empty",
+      "  end",
+      "  def check",
+      "    empty?",
+      "    self.empty?",
+      "    empty",
+      "  end",
+      "end",
+    })
+
+    vim.api.nvim_win_set_cursor(0, { 7, 6 })
+    local predicate = definitions.find(buffer)
+    assert.equals("empty?", predicate.name)
+    assert.equals(1, predicate.row)
+
+    vim.api.nvim_win_set_cursor(0, { 8, 10 })
+    assert.equals(1, definitions.find(buffer).row)
+
+    vim.api.nvim_win_set_cursor(0, { 9, 4 })
+    local plain = definitions.find(buffer)
+    assert.equals("empty", plain.name)
+    assert.equals(3, plain.row)
+  end)
+
   it("resolves the qualifier or class under the cursor", function()
     vim.api.nvim_buf_set_name(buffer, root .. "/src/external.cr")
     vim.api.nvim_buf_set_lines(buffer, 0, -1, false, { "App::Widget.new" })
