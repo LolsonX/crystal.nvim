@@ -289,6 +289,10 @@ local function add_parameters(index, method, lines)
   end
 end
 
+function M.available()
+  return (pcall(vim.treesitter.language.inspect, "crystal"))
+end
+
 function M.parse(source, path)
   local index = M.new_index()
   local ok, parser = pcall(vim.treesitter.get_string_parser, source, "crystal")

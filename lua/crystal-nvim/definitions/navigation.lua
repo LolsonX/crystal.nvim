@@ -1,10 +1,15 @@
 local M = {}
 local paths = require("crystal-nvim.definitions.paths")
 local stdlib = require("crystal-nvim.definitions.stdlib")
+local parser = require("crystal-nvim.definitions.parser")
+local store = require("crystal-nvim.definitions.cache")
 local group_ranks = { project = 1, shard = 2, stdlib = 3 }
 local defaults = { definition = "gd", implementation = "gD" }
 local keys = vim.deepcopy(defaults)
 local managed = {}
+local handlers = {}
+
+M.plugs = { definition = "<Plug>(crystal-definition)", implementation = "<Plug>(crystal-implementation)" }
 
 local function jump_to(target)
   local window = vim.api.nvim_get_current_win()
@@ -41,9 +46,23 @@ local function location(path, project_root)
   return "project", vim.fn.fnamemodify(absolute, ":.")
 end
 
-function M.go(bufnr, targets, kind)
+local function not_found(bufnr, kind, token)
+  if not parser.available() then
+    return "Crystal Tree-sitter parser unavailable; run :TSInstall crystal", vim.log.levels.WARN
+  end
+  if not token then
+    return "no symbol under cursor", vim.log.levels.INFO
+  end
+  if store.indexing(paths.root(paths.resolve(vim.api.nvim_buf_get_name(bufnr)))) then
+    return "project index is still building; try again shortly", vim.log.levels.INFO
+  end
+  return "no " .. kind .. " found for " .. token.name, vim.log.levels.INFO
+end
+
+function M.go(bufnr, targets, kind, token)
   if #targets == 0 then
-    vim.notify("crystal.nvim: " .. kind .. " not found", vim.log.levels.INFO)
+    local message, level = not_found(bufnr, kind, token)
+    vim.notify("crystal.nvim: " .. message, level)
     return false
   end
   if #targets == 1 then
@@ -82,6 +101,15 @@ function M.configure(mappings)
   end
 end
 
+function M.keys()
+  return vim.deepcopy(keys)
+end
+
+function M.manages(bufnr, lhs, callback)
+  local mapped = managed[bufnr] and managed[bufnr][lhs]
+  return mapped ~= nil and rawequal(mapped, callback)
+end
+
 local function buffer_mappings(bufnr)
   local mappings = {}
   for _, mapping in ipairs(vim.api.nvim_buf_get_keymap(bufnr, "n")) do
@@ -90,7 +118,21 @@ local function buffer_mappings(bufnr)
   return mappings
 end
 
-function M.attach(bufnr, handlers)
+local function report_skipped(name, lhs)
+  vim.notify_once(
+    string.format("crystal.nvim: %s is already mapped in this buffer; set definitions.mappings.%s to use another key", lhs, name),
+    vim.log.levels.DEBUG
+  )
+end
+
+function M.define(callbacks)
+  handlers = callbacks
+  for name, plug in pairs(M.plugs) do
+    vim.keymap.set("n", plug, callbacks[name], { desc = "Crystal " .. name })
+  end
+end
+
+function M.attach(bufnr)
   local existing = buffer_mappings(bufnr)
   for lhs, callback in pairs(managed[bufnr] or {}) do
     if existing[lhs] and rawequal(existing[lhs].callback, callback) then
@@ -101,12 +143,13 @@ function M.attach(bufnr, handlers)
   existing = buffer_mappings(bufnr)
   for _, name in ipairs({ "definition", "implementation" }) do
     local lhs = keys[name]
-    if lhs and not existing[lhs] then
-      local callback = function()
-        handlers[name](bufnr)
+    if lhs and existing[lhs] then
+      if existing[lhs].rhs ~= M.plugs[name] then
+        report_skipped(name, lhs)
       end
-      vim.keymap.set("n", lhs, callback, { buffer = bufnr, desc = "Crystal " .. name })
-      managed[bufnr][lhs] = callback
+    elseif lhs then
+      vim.keymap.set("n", lhs, handlers[name], { buffer = bufnr, desc = "Crystal " .. name })
+      managed[bufnr][lhs] = handlers[name]
     end
   end
 end

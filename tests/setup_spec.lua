@@ -113,7 +113,20 @@ describe("crystal-nvim.setup", function()
     assert.equals(1, #vim.api.nvim_get_autocmds({ group = "CrystalNvimDefinitions", event = "FileType" }))
   end)
 
-  it("continues when optional dependencies are unavailable", function()
+  it("warns when explicitly enabled dependencies are unavailable", function()
+    local notifications = {}
+    local notify_once = vim.notify_once
+    vim.notify_once = function(message)
+      table.insert(notifications, message)
+    end
+
+    load_plugin(nil, nil).setup({ lint = true, format = true, treesitter = false, definitions = false })
+    vim.notify_once = notify_once
+
+    assert.equals(2, #notifications)
+  end)
+
+  it("skips missing dependencies silently by default", function()
     local notifications = {}
     local notify_once = vim.notify_once
     vim.notify_once = function(message)
@@ -123,7 +136,14 @@ describe("crystal-nvim.setup", function()
     load_plugin(nil, nil).setup({ treesitter = false, definitions = false })
     vim.notify_once = notify_once
 
-    assert.equals(2, #notifications)
+    assert.equals(0, #notifications)
+  end)
+
+  it("enables installed dependencies with auto", function()
+    load_plugin(lint, conform).setup({ lint = "auto", format = "auto", treesitter = false, definitions = false })
+
+    assert.same({ "ameba" }, lint.linters_by_ft.crystal)
+    assert.same({ "crystal" }, conform.formatters_by_ft.crystal)
   end)
 
   it("registers the Tree-sitter update hook", function()
@@ -172,10 +192,14 @@ describe("crystal-nvim.setup", function()
 
   local invalid_options = {
     { { colors = true }, "unknown option 'colors'" },
-    { { lint = "yes" }, "option 'lint' must be a boolean" },
+    { { lint = "yes" }, "option 'lint' must be a boolean or \"auto\"" },
+    { { format = 1 }, "option 'format' must be a boolean or \"auto\"" },
+    { { treesitter = "auto" }, "option 'treesitter' must be a boolean" },
     { { definitions = "yes" }, "option 'definitions' must be a boolean" },
     { { definitions = { cache = true } }, "unknown definitions option 'cache'" },
     { { definitions = { stdlib = "yes" } }, "definitions.stdlib must be a boolean" },
+    { { definitions = { tagfunc = "yes" } }, "definitions.tagfunc must be a boolean" },
+    { { definitions = { cache_dir = true } }, "definitions.cache_dir must be a string" },
     { { definitions = { mappings = true } }, "definitions.mappings must be a table" },
     { { definitions = { mappings = { references = "gr" } } }, "unknown definitions mapping 'references'" },
     { { definitions = { mappings = { definition = true } } }, "definitions.mappings.definition must be a string or false" },

@@ -7,9 +7,16 @@ local project_cache = {}
 local pending_writes = {}
 local write_scheduled = false
 local cache_clock = 0
+local configured_directory
+
+function M.configure(options)
+  configured_directory = options.cache_dir and vim.fn.expand(options.cache_dir)
+end
 
 function M.directory()
-  return vim.g.crystal_nvim_cache_dir or vim.fs.joinpath(vim.fn.stdpath("cache"), "crystal-nvim", "definitions")
+  return configured_directory
+    or vim.g.crystal_nvim_cache_dir
+    or vim.fs.joinpath(vim.fn.stdpath("cache"), "crystal-nvim", "definitions")
 end
 
 function M.file(root, prefix)
@@ -295,6 +302,11 @@ function M.prewarm(root)
   elseif cache.initialized and not cache.loading and not cache.validation_scheduled then
     validate_later(root, cache, 0, true)
   end
+end
+
+function M.indexing(root)
+  local cache = project_cache[root]
+  return cache ~= nil and (cache.loading ~= nil or cache.validation_scheduled == true)
 end
 
 function M.invalidate()

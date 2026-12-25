@@ -5,10 +5,12 @@ local stdlib = require("crystal-nvim.definitions.stdlib")
 local requires = require("crystal-nvim.definitions.requires")
 local lookup = require("crystal-nvim.definitions.lookup")
 local navigation = require("crystal-nvim.definitions.navigation")
+local tags = require("crystal-nvim.definitions.tags")
 
 M.root = paths.root
 M.candidates = lookup.candidates
 M.implementations = lookup.implementations
+M.tagfunc = tags.find
 M.require_diagnostics = requires.diagnostics
 M.publish_require_diagnostics = requires.publish
 
@@ -18,12 +20,14 @@ end
 
 function M.jump(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
-  return navigation.go(bufnr, M.candidates(bufnr), "definition")
+  local targets, token = M.candidates(bufnr)
+  return navigation.go(bufnr, targets, "definition", token)
 end
 
 function M.jump_implementation(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
-  return navigation.go(bufnr, M.implementations(bufnr), "implementation")
+  local targets, token = M.implementations(bufnr)
+  return navigation.go(bufnr, targets, "implementation", token)
 end
 
 function M.prewarm(bufnr)
@@ -44,21 +48,25 @@ function M.clear_disk_cache()
 end
 
 local function attach(bufnr)
-  navigation.attach(bufnr, {
-    definition = function(target)
-      M.jump(target)
-    end,
-    implementation = function(target)
-      M.jump_implementation(target)
-    end,
-  })
+  navigation.attach(bufnr)
+  tags.attach(bufnr)
   M.prewarm(bufnr)
 end
 
 function M.setup(options)
   options = options or {}
+  store.configure(options)
   stdlib.configure(options)
   navigation.configure(options.mappings or {})
+  tags.configure(options.tagfunc)
+  navigation.define({
+    definition = function()
+      M.jump()
+    end,
+    implementation = function()
+      M.jump_implementation()
+    end,
+  })
   vim.api.nvim_create_user_command("CrystalDefinitionsClearCache", function()
     M.clear_disk_cache()
     vim.notify("crystal.nvim: definition caches cleared", vim.log.levels.INFO)
