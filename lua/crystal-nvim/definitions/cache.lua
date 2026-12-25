@@ -1,7 +1,7 @@
 local M = {}
 local paths = require("crystal-nvim.definitions.paths")
 local parser = require("crystal-nvim.definitions.parser")
-local project_version = 7
+local project_version = 8
 local max_cached_projects = 8
 local project_cache = {}
 local pending_writes = {}
@@ -23,9 +23,7 @@ function M.read(path, version)
   end
   local data = file:read("*a")
   file:close()
-  local ok, stored = pcall(function()
-    return vim.mpack.decode(vim.base64.decode(vim.trim(data)))
-  end)
+  local ok, stored = pcall(vim.mpack.decode, data)
   if ok and type(stored) == "table" and stored.version == version then
     return stored
   end
@@ -42,7 +40,7 @@ local function write(path, value)
   if not file then
     return
   end
-  local written = file:write(vim.base64.encode(encoded) .. "\n")
+  local written = file:write(encoded)
   file:close()
   if not (written and vim.uv.fs_rename(temp, path)) then
     vim.uv.fs_unlink(temp)

@@ -3,7 +3,7 @@ local platform = require("crystal-nvim.platform")
 local paths = require("crystal-nvim.definitions.paths")
 local parser = require("crystal-nvim.definitions.parser")
 local store = require("crystal-nvim.definitions.cache")
-local version = 6
+local version = 7
 local enabled = true
 local roots
 local caches = {}
