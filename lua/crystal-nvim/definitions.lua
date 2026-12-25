@@ -1614,13 +1614,30 @@ function M.implementations(bufnr)
   return results
 end
 
+local function resolved_path(path)
+  local absolute = vim.fn.fnamemodify(path, ":p")
+  return vim.uv.fs_realpath(absolute) or absolute
+end
+
 local function jump_to(target)
-  local ok, err = pcall(vim.cmd.edit, vim.fn.fnameescape(target.path))
-  if not ok then
-    vim.notify("crystal.nvim: could not open definition: " .. err, vim.log.levels.WARN)
-    return false
+  local window = vim.api.nvim_get_current_win()
+  local origin = vim.api.nvim_get_current_buf()
+  local cursor = vim.api.nvim_win_get_cursor(window)
+  vim.cmd("normal! m'")
+  if resolved_path(vim.api.nvim_buf_get_name(origin)) ~= resolved_path(target.path) then
+    local ok, err = pcall(vim.cmd.edit, vim.fn.fnameescape(target.path))
+    if not ok then
+      vim.notify("crystal.nvim: could not open definition: " .. err, vim.log.levels.WARN)
+      return false
+    end
   end
-  vim.api.nvim_win_set_cursor(0, { target.row + 1, target.col })
+  local row = math.max(1, math.min(target.row + 1, vim.api.nvim_buf_line_count(0)))
+  local line = vim.api.nvim_buf_get_lines(0, row - 1, row, false)[1] or ""
+  local col = math.max(0, math.min(target.col or 0, math.max(#line - 1, 0)))
+  vim.api.nvim_win_set_cursor(0, { row, col })
+  vim.fn.settagstack(window, {
+    items = { { tagname = target.name or "", from = { origin, cursor[1], cursor[2] + 1, 0 } } },
+  }, "t")
   return true
 end
 

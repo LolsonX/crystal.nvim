@@ -1405,4 +1405,48 @@ describe("Crystal definitions", function()
     definitions.jump(buffer)
     assert.same(source, vim.api.nvim_buf_get_lines(buffer, 0, -1, false))
   end)
+
+  it("records same-file jumps in the jumplist and tagstack", function()
+    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, {
+      "class Local",
+      "  def render(value : String)",
+      "    value",
+      "  end",
+      "end",
+    })
+    vim.api.nvim_win_set_cursor(0, { 3, 5 })
+
+    assert.is_true(definitions.jump(buffer))
+    assert.equals(buffer, vim.api.nvim_get_current_buf())
+    assert.same({ 2, 13 }, vim.api.nvim_win_get_cursor(0))
+    local tagstack = vim.fn.gettagstack()
+    assert.equals("value", tagstack.items[tagstack.curidx - 1].tagname)
+    assert.same({ buffer, 3, 6, 0 }, tagstack.items[tagstack.curidx - 1].from)
+
+    vim.cmd("normal! \15")
+    assert.same({ 3, 5 }, vim.api.nvim_win_get_cursor(0))
+
+    vim.api.nvim_win_set_cursor(0, { 3, 5 })
+    assert.is_true(definitions.jump(buffer))
+    vim.cmd("pop")
+    assert.same({ 3, 5 }, vim.api.nvim_win_get_cursor(0))
+  end)
+
+  it("clamps a jump target beyond the end of the file", function()
+    local original_candidates = definitions.candidates
+    definitions.candidates = function()
+      return { { name = "render", kind = "method", path = root .. "/src/types.cr", row = 200, col = 80 } }
+    end
+
+    local ok, result = pcall(definitions.jump, buffer)
+    definitions.candidates = original_candidates
+
+    assert.is_true(ok)
+    assert.is_true(result)
+    assert.equals(vim.uv.fs_realpath(root .. "/src/types.cr"), vim.uv.fs_realpath(vim.api.nvim_buf_get_name(0)))
+    assert.same({ 17, 2 }, vim.api.nvim_win_get_cursor(0))
+    local opened = vim.api.nvim_get_current_buf()
+    vim.api.nvim_set_current_buf(buffer)
+    vim.api.nvim_buf_delete(opened, { force = true })
+  end)
 end)
