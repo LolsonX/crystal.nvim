@@ -44,14 +44,19 @@ local severity_map = {
 
 M.parser = function(output)
   local diagnostics = {}
-  local decoded = vim.json.decode(output)
 
-  if not decoded or not decoded.sources then
+  if type(output) ~= "string" or vim.trim(output) == "" then
+    return diagnostics
+  end
+
+  local ok, decoded = pcall(vim.json.decode, output, { luanil = { object = true, array = true } })
+
+  if not ok or type(decoded) ~= "table" or type(decoded.sources) ~= "table" then
     return diagnostics
   end
 
   for _, source in ipairs(decoded.sources) do
-    if source.issues then
+    if type(source) == "table" and type(source.issues) == "table" then
       for _, issue in ipairs(source.issues) do
         local diagnostic = {
           source = "ameba",

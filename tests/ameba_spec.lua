@@ -48,3 +48,54 @@ describe("Ameba command selection", function()
     assert.equals("ameba", ameba.cmd())
   end)
 end)
+
+describe("Ameba output parser", function()
+  local ameba = require("crystal-nvim.linters.ameba")
+
+  it("returns no diagnostics for empty output", function()
+    assert.same({}, ameba.parser(""))
+    assert.same({}, ameba.parser("  \n"))
+  end)
+
+  it("returns no diagnostics for non-JSON output", function()
+    assert.same({}, ameba.parser("Error: unable to load config .ameba.yml"))
+  end)
+
+  it("returns no diagnostics for JSON without sources", function()
+    assert.same({}, ameba.parser("null"))
+    assert.same({}, ameba.parser("[1, 2]"))
+    assert.same({}, ameba.parser('{"sources": null}'))
+  end)
+
+  it("parses issues from Ameba JSON", function()
+    local output = vim.json.encode({
+      sources = {
+        {
+          path = "src/example.cr",
+          issues = {
+            {
+              rule_name = "Lint/UselessAssign",
+              severity = "Warning",
+              message = "Useless assignment",
+              location = { line = 3, column = 5 },
+              end_location = { line = 3, column = 9 },
+            },
+          },
+        },
+      },
+    })
+
+    assert.same({
+      {
+        source = "ameba",
+        message = "Useless assignment",
+        severity = vim.diagnostic.severity.WARN,
+        code = "Lint/UselessAssign",
+        lnum = 2,
+        col = 4,
+        end_lnum = 2,
+        end_col = 8,
+      },
+    }, ameba.parser(output))
+  end)
+end)
