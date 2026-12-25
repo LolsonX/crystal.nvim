@@ -333,6 +333,7 @@ describe("Crystal definition cache", function()
   end)
 
   it("indexes shards installed under the project lib directory", function()
+    definitions.setup()
     write(root .. "/lib/example/shard.yml", { "name: example" })
     write(root .. "/lib/example/src/example.cr", {
       "module Example",
@@ -353,6 +354,7 @@ describe("Crystal definition cache", function()
       "  end",
       "end",
     })
+    vim.api.nvim_exec_autocmds("BufWritePost", { pattern = root .. "/lib/example/src/extension.cr" })
     local original_select = vim.ui.select
     local selected
     vim.ui.select = function(items, options)
