@@ -54,14 +54,27 @@ local function mapping_owner(mapping)
   return "a Lua function"
 end
 
-local function check_mapping(health, navigation, name, lhs)
+local function crystal_buffer()
+  local current = vim.api.nvim_get_current_buf()
+  if vim.bo[current].filetype == "crystal" then
+    return current
+  end
+  for _, window in ipairs(vim.api.nvim_list_wins()) do
+    local bufnr = vim.api.nvim_win_get_buf(window)
+    if vim.bo[bufnr].filetype == "crystal" then
+      return bufnr
+    end
+  end
+end
+
+local function check_mapping(health, navigation, bufnr, name, lhs)
   local label = "`" .. lhs .. "` " .. name .. " mapping"
-  local mapping = vim.fn.maparg(lhs, "n", false, true)
+  local mapping = vim.api.nvim_buf_call(bufnr, function()
+    return vim.fn.maparg(lhs, "n", false, true)
+  end)
   if mapping.buffer ~= 1 then
     health.warn(label .. " unavailable", { 'Call `require("crystal-nvim").setup()` after opening Neovim.' })
-  elseif
-    mapping.rhs == navigation.plugs[name] or navigation.manages(vim.api.nvim_get_current_buf(), lhs, mapping.callback)
-  then
+  elseif mapping.rhs == navigation.plugs[name] or navigation.manages(bufnr, lhs, mapping.callback) then
     health.ok(label .. " available")
   else
     health.warn(label .. " owned by " .. mapping_owner(mapping), {
@@ -73,13 +86,13 @@ end
 local function check_mappings(health)
   local navigation = require("crystal-nvim.definitions.navigation")
   local keys = navigation.keys()
-  local crystal = vim.bo.filetype == "crystal"
+  local crystal = crystal_buffer()
   for _, name in ipairs({ "definition", "implementation" }) do
     local lhs = keys[name]
     if not lhs then
       health.info(name .. " mapping disabled")
     elseif crystal then
-      check_mapping(health, navigation, name, lhs)
+      check_mapping(health, navigation, crystal, name, lhs)
     end
   end
   if not crystal then
