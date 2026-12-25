@@ -312,6 +312,123 @@ describe("Crystal definitions", function()
     assert.equals(root .. "/lib/example/src/client.cr", target.path)
   end)
 
+  it("follows a bare require to a declared shard entry point", function()
+    write(root .. "/shard.yml", {
+      "name: definitions-spec",
+      "dependencies:",
+      "  kemal:",
+      "    github: kemalcr/kemal",
+      "  tiny:",
+      "    github: example/tiny",
+    })
+    write(root .. "/lib/kemal/src/kemal.cr", {
+      "module Kemal",
+      "  class Server",
+      "  end",
+      "end",
+    })
+    write(root .. "/lib/tiny/tiny.cr", {
+      "module Tiny",
+      "  class Server",
+      "  end",
+      "end",
+    })
+    write(root .. "/src/unrequired.cr", {
+      "module Kemal",
+      "  class Server",
+      "  end",
+      "end",
+    })
+    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, {
+      "require \"kemal\"",
+      "require \"tiny\"",
+      "Kemal::Server.new",
+      "Tiny::Server.new",
+    })
+
+    assert.same({}, definitions.require_diagnostics(buffer))
+    vim.api.nvim_win_set_cursor(0, { 3, 9 })
+    assert.equals(root .. "/lib/kemal/src/kemal.cr", definitions.find(buffer).path)
+    vim.api.nvim_win_set_cursor(0, { 4, 8 })
+    assert.equals(root .. "/lib/tiny/tiny.cr", definitions.find(buffer).path)
+  end)
+
+  it("reports a bare require of a declared shard without source", function()
+    write(root .. "/shard.yml", {
+      "name: definitions-spec",
+      "dependencies:",
+      "  kemal:",
+      "    github: kemalcr/kemal",
+    })
+    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, { "require \"kemal\"" })
+
+    local diagnostics = definitions.require_diagnostics(buffer)
+
+    assert.equals(1, #diagnostics)
+    assert.equals("missing shard source", diagnostics[1].reason)
+  end)
+
+  it("expands wildcard requires", function()
+    write(root .. "/src/models/a.cr", { "module Models", "  class A", "  end", "end" })
+    write(root .. "/src/models/b.cr", { "module Models", "  class B", "  end", "end" })
+    write(root .. "/src/models/deep/c.cr", { "module Models", "  class C", "  end", "end" })
+    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, {
+      "require \"./models/*\"",
+      "Models::A.new",
+      "Models::B.new",
+      "Models::C.new",
+    })
+
+    assert.same({}, definitions.require_diagnostics(buffer))
+    vim.api.nvim_win_set_cursor(0, { 2, 8 })
+    assert.equals(root .. "/src/models/a.cr", definitions.find(buffer).path)
+    vim.api.nvim_win_set_cursor(0, { 3, 8 })
+    assert.equals(root .. "/src/models/b.cr", definitions.find(buffer).path)
+    vim.api.nvim_win_set_cursor(0, { 4, 8 })
+    assert.is_nil(definitions.find(buffer))
+
+    vim.api.nvim_buf_set_lines(buffer, 0, 1, false, { "require \"./models/**\"" })
+    assert.same({}, definitions.require_diagnostics(buffer))
+    vim.api.nvim_win_set_cursor(0, { 4, 8 })
+    assert.equals(root .. "/src/models/deep/c.cr", definitions.find(buffer).path)
+  end)
+
+  it("reports a wildcard require of a missing directory", function()
+    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, {
+      "require \"./missing/*\"",
+      "require \"./missing/**\"",
+    })
+
+    local diagnostics = definitions.require_diagnostics(buffer)
+
+    assert.equals(2, #diagnostics)
+    assert.equals("missing relative directory", diagnostics[1].reason)
+    assert.equals("missing relative directory", diagnostics[2].reason)
+  end)
+
+  it("falls back to a same-named file inside a required directory", function()
+    write(root .. "/shard.yml", {
+      "name: definitions-spec",
+      "dependencies:",
+      "  example:",
+      "    github: example/example",
+    })
+    write(root .. "/src/feature/feature.cr", { "module Feature", "  class Item", "  end", "end" })
+    write(root .. "/lib/example/src/client/client.cr", { "module Example", "  class Client", "  end", "end" })
+    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, {
+      "require \"./feature\"",
+      "require \"example/client\"",
+      "Feature::Item.new",
+      "Example::Client.new",
+    })
+
+    assert.same({}, definitions.require_diagnostics(buffer))
+    vim.api.nvim_win_set_cursor(0, { 3, 10 })
+    assert.equals(root .. "/src/feature/feature.cr", definitions.find(buffer).path)
+    vim.api.nvim_win_set_cursor(0, { 4, 10 })
+    assert.equals(root .. "/lib/example/src/client/client.cr", definitions.find(buffer).path)
+  end)
+
   it("follows requires declared by a shard dependency", function()
     write(root .. "/shard.yml", {
       "name: definitions-spec",
@@ -481,7 +598,8 @@ describe("Crystal definitions", function()
   it("does not report a bare standard library require", function()
     local stdlib = root .. "/stdlib"
     write(stdlib .. "/json.cr", { "module JSON", "end" })
-    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, { 'require "json"' })
+    write(stdlib .. "/http/server.cr", { "module HTTP", "end" })
+    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, { 'require "json"', 'require "http/server"' })
     definitions.setup({ paths = { stdlib } })
 
     assert.same({}, definitions.require_diagnostics(buffer))

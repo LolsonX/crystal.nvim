@@ -984,16 +984,76 @@ local function dependency_root(root, project_root, cache, name)
   return nil, "missing shard source"
 end
 
-local function standard_library_require_path(require_path)
-  for _, root in ipairs(standard_library_paths()) do
-    local path = vim.fs.joinpath(root, require_path)
-    if not path:match("%.cr$") then
-      path = path .. ".cr"
+local function require_candidates(base, name)
+  if name:match("%.cr$") then
+    return { vim.fs.joinpath(base, name) }
+  end
+  return {
+    vim.fs.joinpath(base, name .. ".cr"),
+    vim.fs.joinpath(base, name, vim.fs.basename(name) .. ".cr"),
+  }
+end
+
+local function within(path, boundary)
+  boundary = vim.fs.normalize(boundary)
+  return path == boundary or path:sub(1, #boundary + 1) == boundary .. "/"
+end
+
+local function wildcard_sources(directory, recursive)
+  if recursive then
+    return crystal_paths(directory)
+  end
+  local paths = {}
+  local handle = vim.uv.fs_scandir(directory)
+  while handle do
+    local name = vim.uv.fs_scandir_next(handle)
+    if not name then
+      break
     end
-    if vim.uv.fs_stat(path) then
-      return path
+    local path = vim.fs.joinpath(directory, name)
+    local stat = name:sub(-3) == ".cr" and vim.uv.fs_stat(path)
+    if stat and stat.type == "file" then
+      table.insert(paths, resolve_path(path))
     end
   end
+  table.sort(paths)
+  return paths
+end
+
+local function resolve_require(entries, name)
+  local prefix, wildcard = name:match("^(.*)/(%*%*?)$")
+  for _, entry in ipairs(entries) do
+    if wildcard then
+      local directory = vim.fs.normalize(vim.fn.fnamemodify(vim.fs.joinpath(entry.base, prefix), ":p"))
+      local stat = vim.uv.fs_stat(directory)
+      if within(directory, entry.boundary) and stat and stat.type == "directory" then
+        return wildcard_sources(directory, wildcard == "**")
+      end
+    else
+      for _, candidate in ipairs(require_candidates(entry.base, name)) do
+        candidate = vim.fn.fnamemodify(candidate, ":p")
+        local stat = vim.uv.fs_stat(candidate)
+        if within(candidate, entry.boundary) and stat and stat.type == "file" then
+          return { resolve_path(candidate) }
+        end
+      end
+    end
+  end
+end
+
+local function standard_library_require_path(require_path)
+  local entries = {}
+  for _, root in ipairs(standard_library_paths()) do
+    table.insert(entries, { base = root, boundary = root })
+  end
+  return resolve_require(entries, require_path)
+end
+
+local function shard_entries(shard_root)
+  return {
+    { base = vim.fs.joinpath(shard_root, "src"), boundary = shard_root },
+    { base = shard_root, boundary = shard_root },
+  }
 end
 
 local function require_paths(source)
@@ -1028,44 +1088,38 @@ local function require_paths(source)
 end
 
 local function required_path(root, cache, path, require_path)
-  local candidates = {}
-  local reason
-  local boundary = root
   if require_path:sub(1, 1) == "." then
-    table.insert(candidates, vim.fs.joinpath(vim.fs.dirname(path), require_path))
-    reason = "missing relative source"
-    boundary = M.root(path)
-  else
-    local shard, nested = require_path:match("^([^/]+)/(.+)$")
-    local owner = M.root(path)
-    if shard then
-      local shard_root, error = dependency_root(root, owner, cache, shard)
-      if not shard_root then
-        return nil, error
-      end
-      table.insert(candidates, vim.fs.joinpath(shard_root, "src", nested))
-      table.insert(candidates, vim.fs.joinpath(shard_root, nested))
-      reason = "missing shard source"
-      boundary = shard_root
-    else
-      if standard_library_require_path(require_path) then
-        return nil, "standard library source"
-      end
-      table.insert(candidates, vim.fs.joinpath(root, "src", require_path))
-      reason = "missing project source"
+    local resolved = resolve_require({ { base = vim.fs.dirname(path), boundary = M.root(path) } }, require_path)
+    if resolved then
+      return resolved
+    end
+    return nil, require_path:match("/%*%*?$") and "missing relative directory" or "missing relative source"
+  end
+  local owner = M.root(path)
+  local shard, nested = require_path:match("^([^/]+)/(.+)$")
+  if shard then
+    if not declared_dependencies(owner, cache)[shard] and standard_library_require_path(require_path) then
+      return nil, "standard library source"
+    end
+    local shard_root, error = dependency_root(root, owner, cache, shard)
+    if not shard_root then
+      return nil, error
+    end
+    return resolve_require(shard_entries(shard_root), nested), "missing shard source"
+  end
+  local reason = "missing project source"
+  if declared_dependencies(owner, cache)[require_path] then
+    local shard_root, error = dependency_root(root, owner, cache, require_path)
+    reason = error or "missing shard source"
+    local resolved = shard_root and resolve_require(shard_entries(shard_root), require_path)
+    if resolved then
+      return resolved
     end
   end
-  for _, candidate in ipairs(candidates) do
-    candidate = vim.fn.fnamemodify(candidate, ":p")
-    boundary = vim.fs.normalize(boundary)
-    if not candidate:match("%.cr$") then
-      candidate = candidate .. ".cr"
-    end
-    if candidate:sub(1, #boundary + 1) == boundary .. "/" and vim.uv.fs_stat(candidate) then
-      return resolve_path(candidate)
-    end
+  if standard_library_require_path(require_path) then
+    return nil, "standard library source"
   end
-  return nil, reason
+  return resolve_require({ { base = vim.fs.joinpath(root, "src"), boundary = root } }, require_path), reason
 end
 
 local function required_paths(root, cache, path, source, bufnr)
@@ -1109,8 +1163,7 @@ local function required_paths(root, cache, path, source, bufnr)
         return
       end
       for _, require_path in ipairs(requires) do
-        local resolved = required_path(root, cache, current_path, require_path.path)
-        if resolved then
+        for _, resolved in ipairs(required_path(root, cache, current_path, require_path.path) or {}) do
           table.insert(entry.paths, resolved)
         end
       end
@@ -1161,7 +1214,9 @@ function M.require_diagnostics(bufnr)
     for _, require_path in ipairs(requires) do
       local resolved, reason = required_path(root, cache, current_path, require_path.path)
       if resolved then
-        visit(resolved, source_for(resolved, buffers[resolved]))
+        for _, resolved_path in ipairs(resolved) do
+          visit(resolved_path, source_for(resolved_path, buffers[resolved_path]))
+        end
       elseif reason ~= "standard library source" then
         table.insert(diagnostics, {
           path = current_path,
