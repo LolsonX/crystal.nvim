@@ -1,5 +1,20 @@
 local M = {}
 
+---@class crystal-nvim.MappingsConfig
+---@field definition? string|false
+---@field implementation? string|false
+
+---@class crystal-nvim.DefinitionsConfig
+---@field stdlib? boolean
+---@field tagfunc? boolean
+---@field mappings? crystal-nvim.MappingsConfig
+
+---@class crystal-nvim.Config
+---@field lint? boolean
+---@field format? boolean
+---@field treesitter? boolean
+---@field definitions? boolean|crystal-nvim.DefinitionsConfig
+
 local defaults = {
   lint = true,
   format = true,
@@ -78,10 +93,11 @@ local function validate_options(options)
   end
 end
 
-function M.setup(options)
-  options = options or {}
-  validate_options(options)
-  options = vim.tbl_extend("force", defaults, options)
+---@param opts? crystal-nvim.Config
+function M.setup(opts)
+  opts = opts or {}
+  validate_options(opts)
+  local options = vim.tbl_extend("force", defaults, opts)
   active = options
 
   if options.lint then
