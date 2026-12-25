@@ -1,15 +1,41 @@
 local M = {}
 
-local function command_for_buffer()
+local function buffer_dir()
   local bufname = vim.api.nvim_buf_get_name(0)
-  local dir = bufname ~= "" and vim.fn.fnamemodify(bufname, ":p:h") or vim.fn.getcwd()
-  local local_ameba = vim.fs.joinpath(dir, "bin", "ameba")
+  if bufname == "" then
+    return vim.fn.getcwd()
+  end
+  return vim.fn.fnamemodify(bufname, ":p:h")
+end
 
-  if vim.fn.executable(local_ameba) == 1 then
-    return local_ameba
+local function command_for_buffer()
+  local dir = buffer_dir()
+  local candidates = {}
+
+  for _, marker in ipairs({ "shard.yml", ".git" }) do
+    local root = vim.fs.root(dir, marker)
+    if root then
+      table.insert(candidates, root)
+    end
+  end
+  table.insert(candidates, dir)
+
+  for _, candidate in ipairs(candidates) do
+    local local_ameba = vim.fs.joinpath(candidate, "bin", "ameba")
+    if vim.fn.executable(local_ameba) == 1 then
+      return local_ameba
+    end
   end
 
   return "ameba"
+end
+
+local function stdin_filename()
+  local bufname = vim.api.nvim_buf_get_name(0)
+  if bufname == "" then
+    return vim.fs.joinpath(vim.fn.getcwd(), "untitled.cr")
+  end
+  return vim.fn.fnamemodify(bufname, ":p")
 end
 
 M.name = "ameba"
@@ -25,9 +51,7 @@ M.args = {
   "--format",
   "json",
   "--stdin-filename",
-  function()
-    return vim.api.nvim_buf_get_name(0)
-  end,
+  stdin_filename,
 }
 
 M.stdin = true
