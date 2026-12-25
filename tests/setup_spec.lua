@@ -176,6 +176,7 @@ describe("crystal-nvim.setup", function()
     { { definitions = "yes" }, "option 'definitions' must be a boolean" },
     { { definitions = { cache = true } }, "unknown definitions option 'cache'" },
     { { definitions = { stdlib = "yes" } }, "definitions.stdlib must be a boolean" },
+    { { definitions = { tagfunc = "yes" } }, "definitions.tagfunc must be a boolean" },
     { { definitions = { mappings = true } }, "definitions.mappings must be a table" },
     { { definitions = { mappings = { references = "gr" } } }, "unknown definitions mapping 'references'" },
     { { definitions = { mappings = { definition = true } } }, "definitions.mappings.definition must be a string or false" },

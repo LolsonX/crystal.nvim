@@ -61,7 +61,7 @@ local function validate_definitions(definitions)
     if name == "mappings" then
       validate_mappings(value)
     else
-      check(name == "stdlib", "unknown definitions option '" .. name .. "'")
+      check(name == "stdlib" or name == "tagfunc", "unknown definitions option '" .. name .. "'")
       check(type(value) == "boolean", "definitions." .. name .. " must be a boolean")
     end
   end

@@ -289,6 +289,25 @@ function M.candidates(bufnr)
   return candidates_from(index, path, row, token)
 end
 
+local function declarations(index, name)
+  local full_name = parser.normalize(name)
+  return vim.tbl_filter(function(target)
+    return target.kind ~= "variable" and target.kind ~= "parameter"
+  end, index.by_full[full_name] or index.by_name[full_name] or {})
+end
+
+function M.named(bufnr, name)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  if vim.api.nvim_buf_get_name(bufnr) == "" then
+    return {}
+  end
+  local index = cursor_context(bufnr)
+  if stdlib.enabled() then
+    parser.merge(index, stdlib.index(name:match("^:*[A-Z]") and "type" or "method", parser.normalize(name)), true)
+  end
+  return declarations(index, name)
+end
+
 function M.implementations(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
   local token = vim.api.nvim_buf_get_name(bufnr) ~= "" and token_at_cursor(bufnr)

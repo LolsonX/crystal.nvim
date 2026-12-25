@@ -5,10 +5,12 @@ local stdlib = require("crystal-nvim.definitions.stdlib")
 local requires = require("crystal-nvim.definitions.requires")
 local lookup = require("crystal-nvim.definitions.lookup")
 local navigation = require("crystal-nvim.definitions.navigation")
+local tags = require("crystal-nvim.definitions.tags")
 
 M.root = paths.root
 M.candidates = lookup.candidates
 M.implementations = lookup.implementations
+M.tagfunc = tags.find
 M.require_diagnostics = requires.diagnostics
 M.publish_require_diagnostics = requires.publish
 
@@ -45,6 +47,7 @@ end
 
 local function attach(bufnr)
   navigation.attach(bufnr)
+  tags.attach(bufnr)
   M.prewarm(bufnr)
 end
 
@@ -52,6 +55,7 @@ function M.setup(options)
   options = options or {}
   stdlib.configure(options)
   navigation.configure(options.mappings or {})
+  tags.configure(options.tagfunc)
   navigation.define({
     definition = function()
       M.jump()
