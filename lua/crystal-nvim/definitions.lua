@@ -56,9 +56,30 @@ local function disk_source(path)
   return ok and table.concat(lines, "\n") or ""
 end
 
-local function source_for(path, bufnr)
+local function resolve_path(path)
   local absolute = vim.fn.fnamemodify(path, ":p")
-  if bufnr and vim.api.nvim_buf_is_valid(bufnr) and vim.fn.fnamemodify(vim.api.nvim_buf_get_name(bufnr), ":p") == absolute then
+  if #absolute > 1 then
+    absolute = absolute:gsub("/$", "")
+  end
+  local real = vim.uv.fs_realpath(absolute)
+  if real then
+    return real
+  end
+  local parent = vim.uv.fs_realpath(vim.fs.dirname(absolute))
+  return parent and vim.fs.joinpath(parent, vim.fs.basename(absolute)) or absolute
+end
+
+local function resolve_paths(paths)
+  local resolved = {}
+  for _, path in ipairs(paths) do
+    table.insert(resolved, resolve_path(path))
+  end
+  return resolved
+end
+
+local function source_for(path, bufnr)
+  local absolute = resolve_path(path)
+  if bufnr and vim.api.nvim_buf_is_valid(bufnr) and resolve_path(vim.api.nvim_buf_get_name(bufnr)) == absolute then
     return table.concat(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false), "\n")
   end
   return disk_source(absolute)
@@ -289,6 +310,7 @@ function M.root(path)
   if not current:match("/$") then
     current = vim.fs.dirname(current)
   end
+  current = resolve_path(current)
   local git_root
 
   while current and current ~= "" do
@@ -305,7 +327,7 @@ function M.root(path)
     current = parent
   end
 
-  return git_root or vim.fn.fnamemodify(path, ":p:h")
+  return git_root or resolve_path(vim.fn.fnamemodify(path, ":p:h"))
 end
 
 local function file_signature(path)
@@ -319,7 +341,7 @@ end
 local function crystal_paths(root)
   local paths = {}
   local visited = {}
-  root = vim.fn.fnamemodify(root, ":p")
+  root = resolve_path(root)
 
   local function visit(directory)
     local real = vim.uv.fs_realpath(directory)
@@ -349,7 +371,7 @@ local function crystal_paths(root)
       elseif kind == "link" then
         local stat = vim.uv.fs_stat(path)
         if stat and stat.type == "file" and name:sub(-3) == ".cr" then
-          table.insert(paths, path)
+          table.insert(paths, resolve_path(path))
         end
       elseif kind == "file" and name:sub(-3) == ".cr" then
         table.insert(paths, path)
@@ -709,7 +731,7 @@ local function standard_library_paths()
   stdlib_paths = {}
   for _, path in ipairs(vim.split(output[1] or "", ":", { plain = true })) do
     if path:sub(1, 1) == "/" and vim.uv.fs_stat(path .. "/prelude.cr") then
-      table.insert(stdlib_paths, path)
+      table.insert(stdlib_paths, resolve_path(path))
     end
   end
   return stdlib_paths
@@ -918,7 +940,7 @@ end
 local function installed_shard_root(root, name)
   for _, path in ipairs(vim.fn.globpath(vim.fs.joinpath(root, "lib"), "*", false, true)) do
     if vim.fs.basename(path) == name then
-      return vim.fn.fnamemodify(path, ":p")
+      return resolve_path(path)
     end
     if vim.uv.fs_stat(path .. "/shard.yml") then
       local installed_name
@@ -932,7 +954,7 @@ local function installed_shard_root(root, name)
         end
       end
       if installed_name == name then
-        return vim.fn.fnamemodify(path, ":p")
+        return resolve_path(path)
       end
     end
   end
@@ -950,7 +972,7 @@ local function dependency_root(root, project_root, cache, name)
   end
   if locked and locked.path then
     local path = locked.path:sub(1, 1) == "/" and locked.path or vim.fs.joinpath(lock_root, locked.path)
-    path = vim.fn.fnamemodify(path, ":p")
+    path = resolve_path(path)
     if vim.uv.fs_stat(path) then
       return path
     end
@@ -1040,7 +1062,7 @@ local function required_path(root, cache, path, require_path)
       candidate = candidate .. ".cr"
     end
     if candidate:sub(1, #boundary + 1) == boundary .. "/" and vim.uv.fs_stat(candidate) then
-      return candidate
+      return resolve_path(candidate)
     end
   end
   return nil, reason
@@ -1055,7 +1077,7 @@ local function required_paths(root, cache, path, source, bufnr)
   for _, loaded in ipairs(vim.api.nvim_list_bufs()) do
     local loaded_path = vim.api.nvim_buf_get_name(loaded)
     if vim.api.nvim_buf_is_loaded(loaded) and vim.bo[loaded].modified and loaded_path ~= "" then
-      buffers[vim.fn.fnamemodify(loaded_path, ":p")] = loaded
+      buffers[resolve_path(loaded_path)] = loaded
     end
   end
   local function signature(current_path)
@@ -1109,7 +1131,7 @@ function M.require_diagnostics(bufnr)
   if path == "" then
     return {}
   end
-  local absolute = vim.fn.fnamemodify(path, ":p")
+  local absolute = resolve_path(path)
   local root = M.root(absolute)
   local cache = cached_project(root)
   local diagnostics = {}
@@ -1118,7 +1140,7 @@ function M.require_diagnostics(bufnr)
   for _, loaded in ipairs(vim.api.nvim_list_bufs()) do
     local loaded_path = vim.api.nvim_buf_get_name(loaded)
     if vim.api.nvim_buf_is_loaded(loaded) and vim.bo[loaded].modified and loaded_path ~= "" then
-      buffers[vim.fn.fnamemodify(loaded_path, ":p")] = loaded
+      buffers[resolve_path(loaded_path)] = loaded
     end
   end
   local function visit(current_path, source)
@@ -1199,7 +1221,7 @@ local function index_project(root, bufnr)
       cache.loading.process()
     end
   end
-  local current_path = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(bufnr), ":p")
+  local current_path = resolve_path(vim.api.nvim_buf_get_name(bufnr))
   local paths = required_paths(root, cache, current_path, source_for(current_path, bufnr), bufnr) or cache.paths
   local reachable = {}
   for _, path in ipairs(paths) do
@@ -1209,7 +1231,7 @@ local function index_project(root, bufnr)
 
   for _, loaded in ipairs(vim.api.nvim_list_bufs()) do
     local path = vim.api.nvim_buf_get_name(loaded)
-    local absolute = path ~= "" and vim.fn.fnamemodify(path, ":p") or ""
+    local absolute = path ~= "" and resolve_path(path) or ""
     if vim.api.nvim_buf_is_loaded(loaded) and vim.bo[loaded].modified and (reachable[absolute] or absolute:sub(1, #root + 1) == root .. "/") and absolute:match("%.cr$") then
       overlays[absolute] = cached_buffer(cache, loaded, absolute)
     end
@@ -1257,7 +1279,7 @@ function M.prewarm(bufnr)
   if path == "" then
     return
   end
-  local root = M.root(vim.fn.fnamemodify(path, ":p"))
+  local root = M.root(resolve_path(path))
   local cache = project_cache[root]
   if not cache then
     cached_project(root)
@@ -1536,7 +1558,7 @@ function M.candidates(bufnr)
     return {}
   end
 
-  local absolute = vim.fn.fnamemodify(path, ":p")
+  local absolute = resolve_path(path)
   local index = index_project(M.root(absolute), bufnr)
   local row = vim.api.nvim_win_get_cursor(0)[1] - 1
   local targets = candidates_from(index, absolute, row, name, receiver, qualified_name)
@@ -1571,7 +1593,7 @@ function M.implementations(bufnr)
   if not name or name:match("^[A-Z]") then
     return {}
   end
-  local absolute = vim.fn.fnamemodify(path, ":p")
+  local absolute = resolve_path(path)
   local index = index_project(M.root(absolute), bufnr)
   local row = vim.api.nvim_win_get_cursor(0)[1] - 1
   local scopes = scopes_at(index, absolute, row)
@@ -1731,7 +1753,7 @@ end
 function M.setup(options)
   options = options or {}
   stdlib_enabled = options.stdlib ~= false
-  stdlib_paths = options.paths
+  stdlib_paths = options.paths and resolve_paths(options.paths)
   local mappings = options.mappings or {}
   if mappings.definition == false then
     definition_mapping = nil

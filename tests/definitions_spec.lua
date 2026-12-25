@@ -101,6 +101,52 @@ describe("Crystal definitions", function()
     assert.equals(root, definitions.root(root .. "/src/file.cr"))
   end)
 
+  it("resolves a project reached through a symlinked directory", function()
+    local parent = temp_dir()
+    local link = parent .. "/project"
+    vim.uv.fs_symlink(root, link)
+    write(root .. "/stdlib/string.cr", {
+      "class String",
+      "  def initialize",
+      "  end",
+      "",
+      "  def upcase",
+      "  end",
+      "end",
+    })
+    vim.api.nvim_buf_set_name(buffer, link .. "/src/app.cr")
+    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, {
+      "module App",
+      "  value = Widget.new",
+      "  text = String.new",
+      "  text.upcase",
+      "end",
+    })
+    definitions.clear_cache()
+    definitions.setup({ paths = { link .. "/stdlib" } })
+
+    local ok, err = pcall(function()
+      assert.equals(root, definitions.root(link .. "/src/app.cr"))
+      vim.api.nvim_win_set_cursor(0, { 2, 10 })
+      local widget = definitions.candidates(buffer)
+      assert.equals(1, #widget)
+      assert.equals(root .. "/src/types.cr", widget[1].path)
+      vim.api.nvim_win_set_cursor(0, { 3, 17 })
+      local initialize = definitions.candidates(buffer)
+      assert.equals(1, #initialize)
+      assert.equals(root .. "/stdlib/string.cr", initialize[1].path)
+      vim.api.nvim_win_set_cursor(0, { 4, 8 })
+      local upcase = definitions.candidates(buffer)
+      assert.equals(1, #upcase)
+      assert.equals(root .. "/stdlib/string.cr", upcase[1].path)
+    end)
+    definitions.setup()
+    vim.fn.delete(parent, "rf")
+    if not ok then
+      error(err)
+    end
+  end)
+
   it("maps gd only for Crystal buffers", function()
     definitions.setup()
     vim.api.nvim_exec_autocmds("FileType", { buffer = buffer })
