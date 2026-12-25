@@ -1,22 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-root="$PWD"
-
-export DEPS_DIR="${DEPS_DIR:-$root/.tests}"
-case "$DEPS_DIR" in
-  /*) ;;
-  *) DEPS_DIR="$root/$DEPS_DIR" ;;
-esac
-export XDG_CONFIG_HOME="$DEPS_DIR/xdg/config"
-export XDG_DATA_HOME="$DEPS_DIR/xdg/data"
-export XDG_STATE_HOME="$DEPS_DIR/xdg/state"
-export XDG_CACHE_HOME="$DEPS_DIR/xdg/cache"
-mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME"
-
-if [[ -z "${SKIP_DEPS:-}" ]]; then
-  scripts/deps.sh || exit 1
-fi
+source scripts/env.sh
 
 specs=()
 nvim_args=()
