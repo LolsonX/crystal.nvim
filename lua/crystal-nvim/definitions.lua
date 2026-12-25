@@ -1390,9 +1390,9 @@ function M.clear_disk_cache()
   end
 end
 
-local function invalidate_on_write(group)
+local function invalidate_on_write()
   vim.api.nvim_create_autocmd("BufWritePost", {
-    group = group,
+    group = vim.api.nvim_create_augroup("CrystalNvimDefinitionWrites", { clear = true }),
     pattern = "*.cr",
     callback = function()
       for _, cache in pairs(project_cache) do
@@ -1879,7 +1879,7 @@ function M.setup(options)
     vim.notify("crystal.nvim: unresolved requires\n" .. table.concat(lines, "\n"), vim.log.levels.WARN)
   end, { desc = "Show unresolved Crystal requires", force = true })
   local group = vim.api.nvim_create_augroup("CrystalNvimDefinitions", { clear = true })
-  invalidate_on_write(group)
+  invalidate_on_write()
   vim.api.nvim_create_autocmd("FileType", {
     group = group,
     pattern = "crystal",
