@@ -1,2 +1,2 @@
 std = "vim"
-exclude = [".tests/*"]
+exclude = [".tests/**"]
