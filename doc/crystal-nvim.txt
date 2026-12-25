@@ -137,8 +137,10 @@ or a generic, nilable or union type declaration. Private methods are hidden
 outside their owning type and protected methods outside its hierarchy.
 
 Several matches open |vim.ui.select()| with project results first, then
-shards, then the standard library. Jumps are recorded in the |jumplist| and
-the |tagstack|, so |CTRL-O| and |CTRL-T| return to the start.
+shards, then the standard library. When nothing is found the message says
+why: no symbol under the cursor, no declaration for the symbol, the project
+index still building, or a missing Crystal parser. Jumps are recorded in the
+|jumplist| and the |tagstack|, so |CTRL-O| and |CTRL-T| return to the start.
 
 ==============================================================================
 5. MAPPINGS                                            *crystal-nvim-mappings*

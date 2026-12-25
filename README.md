@@ -9,6 +9,7 @@ Crystal language support for Neovim.
 - **Treesitter**: Crystal parser from [crystal-lang-tools/tree-sitter-crystal](https://github.com/crystal-lang-tools/tree-sitter-crystal)
 - **Endwise**: Auto-insert `end` keywords via [nvim-treesitter-endwise](https://github.com/RRethy/nvim-treesitter-endwise) with Crystal-specific queries
 - **Definitions**: `gd` for declarations and `gD` for implementations, without an LSP client
+- **Tags**: `<C-]>`, `:tag` and `:tjump` use the same lookup through `tagfunc`
 - **Filetypes**: `crystal` and `.cr` files
 
 ## Installation
@@ -33,22 +34,42 @@ return {
 }
 ```
 
-Disable integrations you do not use:
+Full documentation: `:h crystal-nvim`.
+
+Defaults:
 
 ```lua
 require("crystal-nvim").setup({
-  lint = false,
-  format = false,
+  lint = "auto",
+  format = "auto",
   treesitter = true,
-  definitions = true,
+  definitions = {
+    stdlib = true,
+    tagfunc = true,
+    cache_dir = nil,
+    mappings = {
+      definition = "gd",
+      implementation = "gD",
+    },
+  },
 })
 ```
+
+`lint` and `format` default to `"auto"`: each is enabled when nvim-lint or conform.nvim is installed and skipped silently when not. `true` warns when the plugin is missing; `false` disables it. Set `definitions = false` to disable navigation.
 
 Standard-library navigation is enabled by default. Disable it when needed:
 
 ```lua
 require("crystal-nvim").setup({
   definitions = { stdlib = false },
+})
+```
+
+Store definition caches in another directory (`~` is expanded):
+
+```lua
+require("crystal-nvim").setup({
+  definitions = { cache_dir = "~/.cache/crystal-defs" },
 })
 ```
 
@@ -65,7 +86,16 @@ require("crystal-nvim").setup({
 })
 ```
 
-Run `:checkhealth crystal-nvim` to verify Crystal, the Tree-sitter parser, optional integrations, and `gd` in an open Crystal buffer.
+A key the buffer already maps, such as an LSP `gd`, is kept, with a debug message naming the option to change. Map your own keys to the `<Plug>` mappings instead:
+
+```lua
+vim.keymap.set("n", "<leader>cd", "<Plug>(crystal-definition)")
+vim.keymap.set("n", "<leader>ci", "<Plug>(crystal-implementation)")
+```
+
+Crystal buffers also get a buffer-local `tagfunc`, unless one is already set, so `<C-]>`, `CTRL-W ]`, `:tag Widget`, `:tag App::Widget` and `:tjump` use the definitions lookup. Regular-expression tag searches fall back to `tags` files. Disable with `definitions = { tagfunc = false }`.
+
+Run `:checkhealth crystal-nvim` to verify Crystal, the Tree-sitter parser, nvim-lint and the Ameba executable it would use, conform.nvim, nvim-treesitter-endwise, the definitions cache directory and standard library path, and the configured mappings in an open Crystal buffer, including keys another mapping owns.
 
 Benchmark cold and cached definitions lookups with:
 
@@ -82,10 +112,11 @@ nvim --headless -u tests/minimal_init.lua -l bench/definitions.lua
 - `gD` finds an unqualified method's implementation in the enclosing class, its superclasses and included or extended modules.
 - With several matches, both open a picker that lists project results first, then shards, then the standard library.
 - Jumps are recorded in the jumplist and tag stack, so `<C-o>` and `<C-t>` return to where you started.
+- When nothing is found, the message says why: no symbol under the cursor, no declaration for the symbol, the project index still building, or a missing Crystal parser.
 - Lookups follow `require` chains: relative paths, `src/` paths, bare shard names, `shard/path`, `*` and `**` wildcards, and `foo/foo.cr` for `require "foo"`. Shards resolve through `shard.yml` and `shard.lock`. Files without a resolvable require fall back to the whole project.
 - LibC navigation picks the host's glibc, musl or operating-system target.
 
-Indexes include unsaved buffers, build in the background when a Crystal buffer opens, and persist under Neovim's cache directory. Large changed projects show indexing notifications. The plugin never compiles the project or writes project files.
+Indexes include unsaved buffers, build in the background when a Crystal buffer opens, and persist under `definitions.cache_dir`, else `vim.g.crystal_nvim_cache_dir`, else Neovim's cache directory. Large changed projects show indexing notifications. The plugin never compiles the project or writes project files.
 
 Commands:
 
@@ -129,12 +160,14 @@ lua/crystal-nvim/
 │   ├── stdlib.lua     -- standard library index
 │   ├── requires.lua   -- require resolution and diagnostics
 │   ├── lookup.lua     -- symbol lookup under the cursor
-│   └── navigation.lua -- jumps, picker and mappings
+│   ├── navigation.lua -- jumps, picker and mappings
+│   └── tags.lua       -- tagfunc for Crystal buffers
 ├── health.lua        -- :checkhealth crystal-nvim
 ├── platform.lua      -- LibC target detection
 ├── treesitter.lua    -- Crystal parser registration
 └── linters/ameba.lua -- Ameba linter for nvim-lint
 queries/crystal/endwise.scm -- Endwise queries
+doc/crystal-nvim.txt        -- :h crystal-nvim
 ```
 
 ## Development
