@@ -4,10 +4,17 @@ local stdlib = require("crystal-nvim.definitions.stdlib")
 local parser = require("crystal-nvim.definitions.parser")
 local store = require("crystal-nvim.definitions.cache")
 local group_ranks = { project = 1, shard = 2, stdlib = 3 }
-local defaults = { definition = "gd", implementation = "gD" }
-local keys = vim.deepcopy(defaults)
+local names = { "definition", "implementation" }
+local methods = { definition = "textDocument/definition", implementation = "textDocument/implementation" }
 local managed = {}
+local kept = {}
 local handlers = {}
+
+local function defaults()
+  return { definition = "gd", implementation = rawget(_G, "LazyVim") and "gI" or "gD" }
+end
+
+local keys = defaults()
 
 M.plugs = { definition = "<Plug>(crystal-definition)", implementation = "<Plug>(crystal-implementation)" }
 
@@ -105,7 +112,7 @@ function M.go(bufnr, targets, kind, token)
 end
 
 function M.configure(mappings)
-  for name, default in pairs(defaults) do
+  for name, default in pairs(defaults()) do
     keys[name] = mappings[name] ~= false and (mappings[name] or default) or nil
   end
 end
@@ -145,6 +152,11 @@ function M.define(callbacks)
   end
 end
 
+local function map(bufnr, name, lhs)
+  vim.keymap.set("n", lhs, handlers[name], { buffer = bufnr, desc = "Crystal " .. name })
+  managed[bufnr][lhs] = handlers[name]
+end
+
 function M.attach(bufnr)
   local existing = buffer_mappings(bufnr)
   for lhs, callback in pairs(managed[bufnr] or {}) do
@@ -153,22 +165,48 @@ function M.attach(bufnr)
     end
   end
   managed[bufnr] = {}
+  kept[bufnr] = {}
   existing = buffer_mappings(bufnr)
-  for _, name in ipairs({ "definition", "implementation" }) do
+  for _, name in ipairs(names) do
     local lhs = keys[name]
     if lhs and existing[lhs] then
+      kept[bufnr][lhs] = true
       if existing[lhs].rhs ~= M.plugs[name] then
         report_skipped(name, lhs)
       end
     elseif lhs then
-      vim.keymap.set("n", lhs, handlers[name], { buffer = bufnr, desc = "Crystal " .. name })
-      managed[bufnr][lhs] = handlers[name]
+      map(bufnr, name, lhs)
+    end
+  end
+end
+
+local function lsp_handles(bufnr, method)
+  for _, client in ipairs(vim.lsp.get_clients({ bufnr = bufnr })) do
+    if client:supports_method(method, bufnr) then
+      return true
+    end
+  end
+  return false
+end
+
+function M.reclaim(bufnr)
+  if not managed[bufnr] or not vim.api.nvim_buf_is_valid(bufnr) then
+    return
+  end
+  local existing = buffer_mappings(bufnr)
+  for _, name in ipairs(names) do
+    local lhs = keys[name]
+    local current = lhs and existing[lhs]
+    local ours = current and rawequal(current.callback, handlers[name])
+    if lhs and not kept[bufnr][lhs] and not ours and not lsp_handles(bufnr, methods[name]) then
+      map(bufnr, name, lhs)
     end
   end
 end
 
 function M.detach(bufnr)
   managed[bufnr] = nil
+  kept[bufnr] = nil
 end
 
 return M
