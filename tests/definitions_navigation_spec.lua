@@ -48,6 +48,82 @@ describe("Crystal definition navigation", function()
     assert.equals("<cmd>echo 'custom'<cr>", vim.fn.maparg("gd", "n", false, true).rhs)
   end)
 
+  it("uses LazyVim's gI key for implementations under LazyVim", function()
+    _G.LazyVim = {}
+    definitions.setup()
+    _G.LazyVim = nil
+
+    assert.equals("Crystal implementation", vim.fn.maparg("gI", "n", false, true).desc)
+    assert.equals("", vim.fn.maparg("gD", "n"))
+    definitions.setup()
+  end)
+
+  describe("when an LSP client attaches", function()
+    local original_get_clients
+    local supported
+
+    local function attach_lsp()
+      vim.api.nvim_exec_autocmds("LspAttach", { buffer = buffer, data = { client_id = 1 } })
+      vim.wait(100, function()
+        return false
+      end)
+    end
+
+    before_each(function()
+      supported = {}
+      original_get_clients = vim.lsp.get_clients
+      vim.lsp.get_clients = function()
+        return {
+          {
+            supports_method = function(_, method)
+              return supported[method] == true
+            end,
+          },
+        }
+      end
+      definitions.setup()
+    end)
+
+    after_each(function()
+      vim.lsp.get_clients = original_get_clients
+    end)
+
+    it("takes back keys an LSP mapped for methods it does not support", function()
+      vim.keymap.set("n", "gD", vim.lsp.buf.declaration, { buffer = buffer, desc = "Goto Declaration" })
+
+      attach_lsp()
+
+      assert.equals("Crystal implementation", vim.fn.maparg("gD", "n", false, true).desc)
+    end)
+
+    it("leaves keys to an LSP that supports the method", function()
+      supported["textDocument/implementation"] = true
+      vim.keymap.set("n", "gD", vim.lsp.buf.implementation, { buffer = buffer, desc = "Goto Implementation" })
+
+      attach_lsp()
+
+      assert.equals("Goto Implementation", vim.fn.maparg("gD", "n", false, true).desc)
+    end)
+
+    it("keeps mappings that existed before the buffer was attached", function()
+      local other = vim.api.nvim_create_buf(true, false)
+      vim.api.nvim_buf_set_name(other, root .. "/src/other.cr")
+      vim.keymap.set("n", "gd", "<cmd>echo 'custom'<cr>", { buffer = other })
+      vim.bo[other].filetype = "crystal"
+
+      vim.api.nvim_exec_autocmds("LspAttach", { buffer = other, data = { client_id = 1 } })
+      vim.wait(100, function()
+        return false
+      end)
+
+      local mapping = vim.api.nvim_buf_call(other, function()
+        return vim.fn.maparg("gd", "n", false, true)
+      end)
+      assert.equals("<cmd>echo 'custom'<cr>", mapping.rhs)
+      vim.api.nvim_buf_delete(other, { force = true })
+    end)
+  end)
+
   it("tells the user once when an existing mapping is kept", function()
     local notify_once = vim.notify_once
     local notifications = {}
