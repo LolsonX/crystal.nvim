@@ -67,8 +67,6 @@ jobs:
 
       - name: Run tests
         run: tests/run.sh
-        env:
-          DEPS_DIR: /tmp/nvim-deps
 
   release:
     needs: test
