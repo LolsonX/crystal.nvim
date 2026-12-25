@@ -5,7 +5,39 @@ local store = require("crystal-nvim.definitions.cache")
 local stdlib = require("crystal-nvim.definitions.stdlib")
 local requires = require("crystal-nvim.definitions.requires")
 
-local operators = { "[]?", "[]=", "[]", "<=>", "===", "&**", "**", "//", "<<", ">>", "<=", ">=", "==", "!=", "!~", "=~", "&+", "&-", "&*", "+", "-", "*", "/", "%", "&", "|", "^", "<", ">", "!", "~" }
+local operators = {
+  "[]?",
+  "[]=",
+  "[]",
+  "<=>",
+  "===",
+  "&**",
+  "**",
+  "//",
+  "<<",
+  ">>",
+  "<=",
+  ">=",
+  "==",
+  "!=",
+  "!~",
+  "=~",
+  "&+",
+  "&-",
+  "&*",
+  "+",
+  "-",
+  "*",
+  "/",
+  "%",
+  "&",
+  "|",
+  "^",
+  "<",
+  ">",
+  "!",
+  "~",
+}
 
 function M.one(items)
   return items and #items == 1 and items[1] or nil
@@ -14,7 +46,8 @@ end
 local function index_project(root, bufnr, current_path)
   local cache = store.project(root, true)
   local buffers = paths.modified_buffers()
-  local files = requires.required_paths(root, cache, current_path, paths.source(current_path, bufnr), buffers) or cache.paths
+  local files = requires.required_paths(root, cache, current_path, paths.source(current_path, bufnr), buffers)
+    or cache.paths
   local reachable = {}
   for _, path in ipairs(files) do
     reachable[path] = true
@@ -81,7 +114,13 @@ local function local_variable(index, path, row, name)
   local routine = routine_at(index, path, row)
   local nearest
   for _, symbol in ipairs(index.by_name[name] or {}) do
-    if (symbol.kind == "variable" or symbol.kind == "parameter") and symbol.path == path and symbol.routine == routine and symbol.row <= row and (not nearest or symbol.row > nearest.row) then
+    if
+      (symbol.kind == "variable" or symbol.kind == "parameter")
+      and symbol.path == path
+      and symbol.routine == routine
+      and symbol.row <= row
+      and (not nearest or symbol.row > nearest.row)
+    then
       nearest = symbol
     end
   end
@@ -221,7 +260,11 @@ local function candidates_from(index, path, row, token)
   elseif receiver and receiver ~= "self" then
     local method_name = name == "new" and "initialize" or name
     if receiver:match("^[A-Z]") then
-      return accessible_targets(index, scopes, index.by_full[inferred_type(index, scopes, receiver) .. "." .. method_name] or {})
+      return accessible_targets(
+        index,
+        scopes,
+        index.by_full[inferred_type(index, scopes, receiver) .. "." .. method_name] or {}
+      )
     end
     local variable = local_variable(index, path, row, receiver)
     if variable and variable.value_type then

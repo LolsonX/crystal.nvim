@@ -71,7 +71,12 @@ end
 local function duplicate(index, symbol)
   local existing = symbol.kind == "parameter" and index.by_name[symbol.name] or index.by_full[symbol.full_name]
   for _, other in ipairs(existing or {}) do
-    if other.path == symbol.path and other.row == symbol.row and other.col == symbol.col and other.kind == symbol.kind then
+    if
+      other.path == symbol.path
+      and other.row == symbol.row
+      and other.col == symbol.col
+      and other.kind == symbol.kind
+    then
       return true
     end
   end
@@ -216,7 +221,7 @@ local function parameter_segments(lines, row, paren)
         elseif char == quote then
           quote = nil
         end
-      elseif char == "\"" or char == "'" then
+      elseif char == '"' or char == "'" then
         quote = char
       elseif char == "#" then
         break

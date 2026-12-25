@@ -76,7 +76,6 @@ describe("Crystal definition cache", function()
     if not ok then
       error(err)
     end
-
   end)
 
   it("hydrates unchanged project indexes from disk", function()

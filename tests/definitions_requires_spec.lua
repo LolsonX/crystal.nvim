@@ -18,7 +18,7 @@ describe("Crystal definition requires", function()
 
   it("limits candidates to transitive project requires", function()
     write(root .. "/src/required.cr", {
-      "require \"./nested\"",
+      'require "./nested"',
     })
     write(root .. "/src/nested.cr", {
       "module Shared",
@@ -33,7 +33,7 @@ describe("Crystal definition requires", function()
       "end",
     })
     vim.api.nvim_buf_set_lines(buffer, 0, -1, false, {
-      "require \"./required\"",
+      'require "./required"',
       "Shared::Widget.new",
     })
     vim.api.nvim_win_set_cursor(0, { 2, 10 })
@@ -73,7 +73,7 @@ describe("Crystal definition requires", function()
       "end",
     })
     vim.api.nvim_buf_set_lines(buffer, 0, -1, false, {
-      "require \"example/client\"",
+      'require "example/client"',
       "Example::Client.new",
     })
     vim.api.nvim_win_set_cursor(0, { 2, 11 })
@@ -111,8 +111,8 @@ describe("Crystal definition requires", function()
       "end",
     })
     vim.api.nvim_buf_set_lines(buffer, 0, -1, false, {
-      "require \"kemal\"",
-      "require \"tiny\"",
+      'require "kemal"',
+      'require "tiny"',
       "Kemal::Server.new",
       "Tiny::Server.new",
     })
@@ -131,7 +131,7 @@ describe("Crystal definition requires", function()
       "  kemal:",
       "    github: kemalcr/kemal",
     })
-    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, { "require \"kemal\"" })
+    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, { 'require "kemal"' })
 
     local diagnostics = definitions.require_diagnostics(buffer)
 
@@ -144,7 +144,7 @@ describe("Crystal definition requires", function()
     write(root .. "/src/models/b.cr", { "module Models", "  class B", "  end", "end" })
     write(root .. "/src/models/deep/c.cr", { "module Models", "  class C", "  end", "end" })
     vim.api.nvim_buf_set_lines(buffer, 0, -1, false, {
-      "require \"./models/*\"",
+      'require "./models/*"',
       "Models::A.new",
       "Models::B.new",
       "Models::C.new",
@@ -158,7 +158,7 @@ describe("Crystal definition requires", function()
     vim.api.nvim_win_set_cursor(0, { 4, 8 })
     assert.is_nil(definitions.find(buffer))
 
-    vim.api.nvim_buf_set_lines(buffer, 0, 1, false, { "require \"./models/**\"" })
+    vim.api.nvim_buf_set_lines(buffer, 0, 1, false, { 'require "./models/**"' })
     assert.same({}, definitions.require_diagnostics(buffer))
     vim.api.nvim_win_set_cursor(0, { 4, 8 })
     assert.equals(root .. "/src/models/deep/c.cr", definitions.find(buffer).path)
@@ -166,8 +166,8 @@ describe("Crystal definition requires", function()
 
   it("reports a wildcard require of a missing directory", function()
     vim.api.nvim_buf_set_lines(buffer, 0, -1, false, {
-      "require \"./missing/*\"",
-      "require \"./missing/**\"",
+      'require "./missing/*"',
+      'require "./missing/**"',
     })
 
     local diagnostics = definitions.require_diagnostics(buffer)
@@ -187,8 +187,8 @@ describe("Crystal definition requires", function()
     write(root .. "/src/feature/feature.cr", { "module Feature", "  class Item", "  end", "end" })
     write(root .. "/lib/example/src/client/client.cr", { "module Example", "  class Client", "  end", "end" })
     vim.api.nvim_buf_set_lines(buffer, 0, -1, false, {
-      "require \"./feature\"",
-      "require \"example/client\"",
+      'require "./feature"',
+      'require "example/client"',
       "Feature::Item.new",
       "Example::Client.new",
     })

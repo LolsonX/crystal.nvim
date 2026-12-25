@@ -31,9 +31,12 @@ describe("Crystal definition navigation", function()
     vim.bo[configured].filetype = "crystal"
 
     assert.equals("Crystal definition", vim.fn.maparg("gq", "n", false, true).desc)
-    assert.equals("", vim.api.nvim_buf_call(configured, function()
-      return vim.fn.maparg("gD", "n")
-    end))
+    assert.equals(
+      "",
+      vim.api.nvim_buf_call(configured, function()
+        return vim.fn.maparg("gD", "n")
+      end)
+    )
     vim.api.nvim_buf_delete(configured, { force = true })
     definitions.setup()
   end)

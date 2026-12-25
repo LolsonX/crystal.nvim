@@ -85,7 +85,16 @@ function M.go(bufnr, targets, kind, token)
       local group, display = location(target.path, project_root)
       local owner = target.owner and target.owner .. "::" or ""
       local visibility = target.visibility and " [" .. target.visibility:sub(1, 3) .. "]" or ""
-      return string.format("[%s]%s %s %s%s  %s:%d", group, visibility, target.kind, owner, target.name, display, target.row + 1)
+      return string.format(
+        "[%s]%s %s %s%s  %s:%d",
+        group,
+        visibility,
+        target.kind,
+        owner,
+        target.name,
+        display,
+        target.row + 1
+      )
     end,
   }, function(target)
     if target then
@@ -120,7 +129,11 @@ end
 
 local function report_skipped(name, lhs)
   vim.notify_once(
-    string.format("crystal.nvim: %s is already mapped in this buffer; set definitions.mappings.%s to use another key", lhs, name),
+    string.format(
+      "crystal.nvim: %s is already mapped in this buffer; set definitions.mappings.%s to use another key",
+      lhs,
+      name
+    ),
     vim.log.levels.DEBUG
   )
 end

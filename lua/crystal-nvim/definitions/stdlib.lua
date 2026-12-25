@@ -124,7 +124,9 @@ local function map_declarations(cache, path, lines)
     if constant then
       add_path(cache.constants, parser.join_scope(enclosing_scope(scopes, indent), constant), constant, path)
     end
-    local header = line:match("^%s*def%s+([^%s(]+)") or line:match("^%s*macro%s+([^%s(]+)") or line:match("^%s*fun%s+([^%s(]+)")
+    local header = line:match("^%s*def%s+([^%s(]+)")
+      or line:match("^%s*macro%s+([^%s(]+)")
+      or line:match("^%s*fun%s+([^%s(]+)")
     local method = header and header:match("([a-z_][%w_!?=]*)$")
     if method then
       add_path(cache.methods, method, method, path)

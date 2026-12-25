@@ -94,7 +94,7 @@ local function validate_options(options)
     if name == "definitions" and type(value) == "table" then
       validate_definitions(value)
     elseif name == "lint" or name == "format" then
-      check(type(value) == "boolean" or value == "auto", "option '" .. name .. "' must be a boolean or \"auto\"")
+      check(type(value) == "boolean" or value == "auto", "option '" .. name .. '\' must be a boolean or "auto"')
     else
       check(type(value) == "boolean", "option '" .. name .. "' must be a boolean")
     end
