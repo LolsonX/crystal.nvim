@@ -1,13 +1,3 @@
-local test_file = debug.getinfo(1, "S").source:sub(2)
-local test_dir = vim.fn.fnamemodify(test_file, ":h")
-local plugin_root = vim.fn.fnamemodify(test_dir, ":h")
-
-package.path = table.concat({
-  plugin_root .. "/lua/?.lua",
-  plugin_root .. "/lua/?/init.lua",
-  package.path,
-}, ";")
-
 local function load_plugin(lint, conform)
   package.loaded["crystal-nvim"] = nil
   package.preload.lint = lint and function() return lint end or nil

@@ -1,12 +1,3 @@
-local test_file = debug.getinfo(1, "S").source:sub(2)
-local plugin_root = vim.fn.fnamemodify(test_file, ":h:h")
-
-package.path = table.concat({
-  plugin_root .. "/lua/?.lua",
-  plugin_root .. "/lua/?/init.lua",
-  package.path,
-}, ";")
-
 local health = require("crystal-nvim.health")
 
 describe("Crystal health", function()
