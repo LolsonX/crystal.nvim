@@ -105,7 +105,6 @@ describe("Ameba stdin filename", function()
 end)
 
 describe("Ameba output parser", function()
-
   it("returns no diagnostics for empty output", function()
     assert.same({}, ameba.parser(""))
     assert.same({}, ameba.parser("  \n"))

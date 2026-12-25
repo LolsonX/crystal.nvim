@@ -87,7 +87,12 @@ function M.restore_files(stored)
   end
   local files = {}
   for path, file in pairs(stored) do
-    if type(path) ~= "string" or type(file) ~= "table" or type(file.signature) ~= "string" or type(file.symbols) ~= "table" then
+    if
+      type(path) ~= "string"
+      or type(file) ~= "table"
+      or type(file.signature) ~= "string"
+      or type(file.symbols) ~= "table"
+    then
       return nil
     end
     local ok, index = pcall(parser.restore, file.symbols)
@@ -136,7 +141,11 @@ local function persist_project(root, cache)
 end
 
 local function notify_progress(complete)
-  vim.notify(complete and "Crystal project indexed." or "Indexing Crystal project...", vim.log.levels.INFO, { title = "crystal.nvim" })
+  vim.notify(
+    complete and "Crystal project indexed." or "Indexing Crystal project...",
+    vim.log.levels.INFO,
+    { title = "crystal.nvim" }
+  )
 end
 
 local function start_indexing(root, cache)
@@ -289,7 +298,11 @@ end
 
 function M.prune_buffers(cache)
   for bufnr, buffer in pairs(cache.buffers) do
-    if not vim.api.nvim_buf_is_valid(bufnr) or not vim.api.nvim_buf_is_loaded(bufnr) or vim.api.nvim_buf_get_name(bufnr) ~= buffer.path then
+    if
+      not vim.api.nvim_buf_is_valid(bufnr)
+      or not vim.api.nvim_buf_is_loaded(bufnr)
+      or vim.api.nvim_buf_get_name(bufnr) ~= buffer.path
+    then
       cache.buffers[bufnr] = nil
     end
   end

@@ -31,9 +31,12 @@ describe("Crystal definition navigation", function()
     vim.bo[configured].filetype = "crystal"
 
     assert.equals("Crystal definition", vim.fn.maparg("gq", "n", false, true).desc)
-    assert.equals("", vim.api.nvim_buf_call(configured, function()
-      return vim.fn.maparg("gD", "n")
-    end))
+    assert.equals(
+      "",
+      vim.api.nvim_buf_call(configured, function()
+        return vim.fn.maparg("gD", "n")
+      end)
+    )
     vim.api.nvim_buf_delete(configured, { force = true })
     definitions.setup()
   end)
@@ -204,6 +207,7 @@ describe("Crystal definition navigation", function()
   it("presents ambiguous definitions and jumps to the selected one", function()
     vim.api.nvim_buf_set_lines(buffer, 0, -1, false, { "Widget.new" })
     vim.api.nvim_win_set_cursor(0, { 1, 1 })
+    require("crystal-nvim.definitions.stdlib").paths()
     local original_select = vim.ui.select
     local original_systemlist = vim.fn.systemlist
     local systemlist_calls = 0

@@ -1,7 +1,11 @@
 local function load_plugin(lint, conform)
   package.loaded["crystal-nvim"] = nil
-  package.preload.lint = lint and function() return lint end or nil
-  package.preload.conform = conform and function() return conform end or nil
+  package.preload.lint = lint and function()
+    return lint
+  end or nil
+  package.preload.conform = conform and function()
+    return conform
+  end or nil
 
   return require("crystal-nvim")
 end
@@ -108,7 +112,12 @@ describe("crystal-nvim.setup", function()
   end)
 
   it("accepts standard library definitions options", function()
-    load_plugin(lint, conform).setup({ lint = false, format = false, treesitter = false, definitions = { stdlib = true } })
+    load_plugin(lint, conform).setup({
+      lint = false,
+      format = false,
+      treesitter = false,
+      definitions = { stdlib = true },
+    })
 
     assert.equals(1, #vim.api.nvim_get_autocmds({ group = "CrystalNvimDefinitions", event = "FileType" }))
   end)
@@ -202,7 +211,10 @@ describe("crystal-nvim.setup", function()
     { { definitions = { cache_dir = true } }, "definitions.cache_dir must be a string" },
     { { definitions = { mappings = true } }, "definitions.mappings must be a table" },
     { { definitions = { mappings = { references = "gr" } } }, "unknown definitions mapping 'references'" },
-    { { definitions = { mappings = { definition = true } } }, "definitions.mappings.definition must be a string or false" },
+    {
+      { definitions = { mappings = { definition = true } } },
+      "definitions.mappings.definition must be a string or false",
+    },
   }
 
   for _, case in ipairs(invalid_options) do

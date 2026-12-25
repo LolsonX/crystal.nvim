@@ -19,7 +19,9 @@ describe("Crystal health", function()
   end
 
   local function setup(options)
-    require("crystal-nvim").setup(vim.tbl_extend("force", { lint = false, format = false, treesitter = false }, options or {}))
+    require("crystal-nvim").setup(
+      vim.tbl_extend("force", { lint = false, format = false, treesitter = false }, options or {})
+    )
   end
 
   local function open_crystal_buffer()
@@ -109,7 +111,7 @@ describe("Crystal health", function()
 
     health.check()
 
-    assert.is_true(has("info", "Call `require(\"crystal-nvim\").setup()` to enable definitions"))
+    assert.is_true(has("info", 'Call `require("crystal-nvim").setup()` to enable definitions'))
   end)
 
   it("reports disabled definitions", function()

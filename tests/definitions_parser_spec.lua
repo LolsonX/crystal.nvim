@@ -131,7 +131,7 @@ describe("Crystal definition parser", function()
       "class Local",
       "  def render(",
       "    value : Hash(String, Int32),",
-      "    label = \"a, (b)\",",
+      '    label = "a, (b)",',
       "    count = 1",
       "  )",
       "    value",

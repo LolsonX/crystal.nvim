@@ -71,7 +71,8 @@ local function dependency_root(root, owner, cache, name)
   for _, lock_root in ipairs(owner == root and { root } or { root, owner }) do
     local entry = locked(cache, lock_root)[name]
     if entry then
-      local path = entry.path and paths.resolve(entry.path:sub(1, 1) == "/" and entry.path or vim.fs.joinpath(lock_root, entry.path))
+      local path = entry.path
+        and paths.resolve(entry.path:sub(1, 1) == "/" and entry.path or vim.fs.joinpath(lock_root, entry.path))
       if path and vim.uv.fs_stat(path) then
         return path
       end
@@ -117,7 +118,8 @@ local function resolve_require(entries, name)
         return wildcard == "**" and paths.crystal_files(directory) or directory_sources(directory)
       end
     else
-      local candidates = name:match("%.cr$") and { name } or { name .. ".cr", vim.fs.joinpath(name, vim.fs.basename(name) .. ".cr") }
+      local candidates = name:match("%.cr$") and { name }
+        or { name .. ".cr", vim.fs.joinpath(name, vim.fs.basename(name) .. ".cr") }
       for _, candidate in ipairs(candidates) do
         candidate = vim.fn.fnamemodify(vim.fs.joinpath(entry.base, candidate), ":p")
         if within(candidate, entry.boundary) and paths.signature(candidate) then
@@ -275,7 +277,10 @@ function M.diagnostics(bufnr)
     seen[current_path] = true
     local requires = require_nodes(source)
     if not requires then
-      table.insert(diagnostics, { path = current_path, reason = "Crystal Tree-sitter parser unavailable", row = 1, col = 0 })
+      table.insert(
+        diagnostics,
+        { path = current_path, reason = "Crystal Tree-sitter parser unavailable", row = 1, col = 0 }
+      )
       return
     end
     for _, required in ipairs(requires) do
@@ -284,7 +289,10 @@ function M.diagnostics(bufnr)
         visit(resolved_path, paths.source(resolved_path, buffers[resolved_path]))
       end
       if not resolved and reason ~= "standard library source" then
-        table.insert(diagnostics, { path = current_path, require_path = required.path, reason = reason, row = required.row, col = required.col })
+        table.insert(
+          diagnostics,
+          { path = current_path, require_path = required.path, reason = reason, row = required.row, col = required.col }
+        )
       end
     end
   end
@@ -331,7 +339,10 @@ function M.report(diagnostics)
   local lines = {}
   for _, diagnostic in ipairs(diagnostics) do
     local message = M.message(diagnostic)
-    table.insert(quickfix, { filename = diagnostic.path, lnum = diagnostic.row, col = diagnostic.col + 1, text = message, type = "W" })
+    table.insert(
+      quickfix,
+      { filename = diagnostic.path, lnum = diagnostic.row, col = diagnostic.col + 1, text = message, type = "W" }
+    )
     table.insert(lines, string.format("%s: %s", vim.fn.fnamemodify(diagnostic.path, ":."), message))
   end
   vim.fn.setqflist({}, " ", { title = "Crystal require diagnostics", items = quickfix })

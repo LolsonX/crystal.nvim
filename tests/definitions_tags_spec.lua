@@ -66,7 +66,7 @@ describe("Crystal definition tags", function()
     definitions.setup()
     vim.api.nvim_win_set_cursor(0, { 3, 10 })
 
-    vim.cmd("execute \"normal! \\<C-]>\"")
+    vim.cmd('execute "normal! \\<C-]>"')
 
     assert.equals(root .. "/src/types.cr", vim.api.nvim_buf_get_name(0))
     assert.equals(10, vim.api.nvim_win_get_cursor(0)[1])

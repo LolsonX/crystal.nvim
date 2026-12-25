@@ -28,7 +28,7 @@ function M.create_project()
     "  struct Token",
     "  end",
     "",
-    "  VERSION = \"1.0\"",
+    '  VERSION = "1.0"',
     "",
     "  macro build",
     "  end",

@@ -37,7 +37,10 @@ local function check_stdlib(health)
   if #roots > 0 then
     health.ok("Standard library: " .. table.concat(roots, ", "))
   else
-    health.warn("Standard library not found", { "Install Crystal or set CRYSTAL_PATH so `crystal env CRYSTAL_PATH` lists it." })
+    health.warn(
+      "Standard library not found",
+      { "Install Crystal or set CRYSTAL_PATH so `crystal env CRYSTAL_PATH` lists it." }
+    )
   end
 end
 
@@ -55,8 +58,10 @@ local function check_mapping(health, navigation, name, lhs)
   local label = "`" .. lhs .. "` " .. name .. " mapping"
   local mapping = vim.fn.maparg(lhs, "n", false, true)
   if mapping.buffer ~= 1 then
-    health.warn(label .. " unavailable", { "Call `require(\"crystal-nvim\").setup()` after opening Neovim." })
-  elseif mapping.rhs == navigation.plugs[name] or navigation.manages(vim.api.nvim_get_current_buf(), lhs, mapping.callback) then
+    health.warn(label .. " unavailable", { 'Call `require("crystal-nvim").setup()` after opening Neovim.' })
+  elseif
+    mapping.rhs == navigation.plugs[name] or navigation.manages(vim.api.nvim_get_current_buf(), lhs, mapping.callback)
+  then
     health.ok(label .. " available")
   else
     health.warn(label .. " owned by " .. mapping_owner(mapping), {
@@ -86,7 +91,7 @@ local function check_definitions(health)
   health.start("crystal.nvim definitions")
   local config = require("crystal-nvim").config()
   if not config then
-    health.info("Call `require(\"crystal-nvim\").setup()` to enable definitions")
+    health.info('Call `require("crystal-nvim").setup()` to enable definitions')
     return
   end
   if not config.definitions then
@@ -111,7 +116,10 @@ function M.check()
       health.warn("Crystal executable failed: " .. version)
     end
   else
-    health.warn("Crystal executable not found", { "Install Crystal to use formatting and standard-library definitions." })
+    health.warn(
+      "Crystal executable not found",
+      { "Install Crystal to use formatting and standard-library definitions." }
+    )
   end
 
   if pcall(vim.treesitter.language.inspect, "crystal") then

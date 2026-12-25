@@ -28,7 +28,7 @@ describe("Crystal standard library definitions", function()
       "  end",
       "end",
       "",
-      "STDOUT = \"stdout\"",
+      'STDOUT = "stdout"',
       "",
       "module Time",
       "  class Span",
@@ -149,7 +149,7 @@ describe("Crystal standard library definitions", function()
 
   it("detects the libc target again after clearing caches", function()
     local stdlib = vim.fn.tempname()
-    write(stdlib .. "/prelude.cr", { "require \"lib_c\"" })
+    write(stdlib .. "/prelude.cr", { 'require "lib_c"' })
     write(stdlib .. "/lib_c/first-target/c/marker.cr", {
       "lib LibC",
       "  alias Marker = Int32",
