@@ -82,6 +82,15 @@ function M.configure(mappings)
   end
 end
 
+function M.keys()
+  return vim.deepcopy(keys)
+end
+
+function M.manages(bufnr, lhs, callback)
+  local mapped = managed[bufnr] and managed[bufnr][lhs]
+  return mapped ~= nil and rawequal(mapped, callback)
+end
+
 local function buffer_mappings(bufnr)
   local mappings = {}
   for _, mapping in ipairs(vim.api.nvim_buf_get_keymap(bufnr, "n")) do

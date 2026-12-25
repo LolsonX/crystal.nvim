@@ -6,6 +6,7 @@ local defaults = {
   treesitter = true,
   definitions = true,
 }
+local active
 
 local function optional(module, feature, plugin)
   local ok, loaded = pcall(require, module)
@@ -81,6 +82,7 @@ function M.setup(options)
   options = options or {}
   validate_options(options)
   options = vim.tbl_extend("force", defaults, options)
+  active = options
 
   if options.lint then
     configure_linting()
@@ -94,6 +96,10 @@ function M.setup(options)
   if options.definitions then
     require("crystal-nvim.definitions").setup(type(options.definitions) == "table" and options.definitions or nil)
   end
+end
+
+function M.config()
+  return active
 end
 
 return M
