@@ -8,8 +8,8 @@ local pending_disk_projects = {}
 local cache_clock = 0
 local cache_generation = 0
 local max_cached_projects = 8
-local disk_cache_version = 6
-local stdlib_cache_version = 5
+local disk_cache_version = 7
+local stdlib_cache_version = 6
 local stdlib_enabled = true
 local stdlib_paths
 local definition_mapping = "gd"
@@ -187,33 +187,122 @@ local function add_symbol(index, node, source, path, kind, owner, routine, visib
   return symbol
 end
 
+local function parameter_list_start(header, method)
+  local _, keyword_end = header:find("def%s+", method.col + 1)
+  if not keyword_end then
+    return nil
+  end
+  local search = keyword_end + 1
+  while true do
+    local name_start, name_end = header:find(method.name, search, true)
+    if not name_start then
+      break
+    end
+    local paren = header:match("^[?!]?%s*()%(", name_end + 1)
+    if paren then
+      return paren
+    end
+    search = name_start + 1
+  end
+  return header:find("(", keyword_end + 1, true)
+end
+
+local function parameter_segments(lines, row, paren)
+  local segments = {}
+  local current
+  local depth = 0
+  local quote
+  local escaped = false
+  local closing = { [")"] = true, ["]"] = true, ["}"] = true }
+  local opening = { ["("] = true, ["["] = true, ["{"] = true }
+  for line_row = row, #lines - 1 do
+    local line = lines[line_row + 1]
+    local first = line_row == row and paren or 1
+    for position = first, #line do
+      local char = line:sub(position, position)
+      local separator = false
+      if quote then
+        if escaped then
+          escaped = false
+        elseif char == "\\" then
+          escaped = true
+        elseif char == quote then
+          quote = nil
+        end
+      elseif char == "\"" or char == "'" then
+        quote = char
+      elseif char == "#" then
+        break
+      elseif opening[char] then
+        depth = depth + 1
+        if depth == 1 then
+          current = { text = "", positions = {} }
+          separator = true
+        end
+      elseif closing[char] then
+        depth = depth - 1
+        if depth == 0 then
+          table.insert(segments, current)
+          return segments
+        end
+      elseif char == "," and depth == 1 then
+        table.insert(segments, current)
+        current = { text = "", positions = {} }
+        separator = true
+      end
+      if current and not separator then
+        current.text = current.text .. char
+        table.insert(current.positions, { line_row, position - 1 })
+      end
+    end
+    if current then
+      current.text = current.text .. " "
+      table.insert(current.positions, { line_row, #line })
+    end
+  end
+  return {}
+end
+
+local function parameter_name(text)
+  local _, prefix_end = text:find("^%s*[*&]*%s*")
+  local name_start, name_end = text:find("^[a-z_][%w_]*", prefix_end + 1)
+  if not name_start then
+    return nil
+  end
+  local internal_start, internal_end = text:find("^%s+[a-z_][%w_]*", name_end + 1)
+  if internal_start then
+    name_start = text:find("[a-z_]", internal_start)
+    name_end = internal_end
+  end
+  return text:sub(name_start, name_end), name_start
+end
+
 local function add_parameters(index, method, lines)
   local header = lines[method.row + 1] or ""
-  local parameters = header:match("%b()")
-  if not parameters then
+  local paren = parameter_list_start(header, method)
+  if not paren then
     return
   end
 
-  local offset = 1
-  for parameter in parameters:sub(2, -2):gmatch("[^,]+") do
-    local name = parameter:match("^%s*[*&]*%s*([a-z_][%w_]*)")
+  for _, segment in ipairs(parameter_segments(lines, method.row, paren)) do
+    local name, start = parameter_name(segment.text)
     if name then
-      local start = header:find(name, offset, true)
+      local position = segment.positions[start]
+      local row, col = position[1], position[2]
       local symbol = {
         name = name,
         full_name = method.full_name .. "." .. name,
         kind = "parameter",
         owner = method.full_name,
         path = method.path,
-        row = method.row,
-        col = start and start - 1 or method.col,
-        end_row = method.row,
-        end_col = start and start - 1 + #name or method.col + #name,
+        row = row,
+        col = col,
+        end_row = row,
+        end_col = col + #name,
         routine = method,
-        preview = vim.trim(header),
+        preview = vim.trim(lines[row + 1] or header),
       }
       add_to_index(index, symbol, false)
-      offset = start and start + #name or offset
     end
   end
 end
@@ -1371,6 +1460,7 @@ function M.prewarm(bufnr)
 end
 
 function M.clear_cache()
+  libc_target = nil
   project_cache = {}
   stdlib_cache = {}
   disk_cache = {}
@@ -1388,18 +1478,6 @@ function M.clear_disk_cache()
       vim.fn.delete(path)
     end
   end
-end
-
-local function invalidate_on_write()
-  vim.api.nvim_create_autocmd("BufWritePost", {
-    group = vim.api.nvim_create_augroup("CrystalNvimDefinitionWrites", { clear = true }),
-    pattern = "*.cr",
-    callback = function()
-      for _, cache in pairs(project_cache) do
-        cache.checked_at = nil
-      end
-    end,
-  })
 end
 
 local function one(items)
@@ -1721,13 +1799,30 @@ function M.implementations(bufnr)
   return results
 end
 
+local function resolved_path(path)
+  local absolute = vim.fn.fnamemodify(path, ":p")
+  return vim.uv.fs_realpath(absolute) or absolute
+end
+
 local function jump_to(target)
-  local ok, err = pcall(vim.cmd.edit, vim.fn.fnameescape(target.path))
-  if not ok then
-    vim.notify("crystal.nvim: could not open definition: " .. err, vim.log.levels.WARN)
-    return false
+  local window = vim.api.nvim_get_current_win()
+  local origin = vim.api.nvim_get_current_buf()
+  local cursor = vim.api.nvim_win_get_cursor(window)
+  vim.cmd("normal! m'")
+  if resolved_path(vim.api.nvim_buf_get_name(origin)) ~= resolved_path(target.path) then
+    local ok, err = pcall(vim.cmd.edit, vim.fn.fnameescape(target.path))
+    if not ok then
+      vim.notify("crystal.nvim: could not open definition: " .. err, vim.log.levels.WARN)
+      return false
+    end
   end
-  vim.api.nvim_win_set_cursor(0, { target.row + 1, target.col })
+  local row = math.max(1, math.min(target.row + 1, vim.api.nvim_buf_line_count(0)))
+  local line = vim.api.nvim_buf_get_lines(0, row - 1, row, false)[1] or ""
+  local col = math.max(0, math.min(target.col or 0, math.max(#line - 1, 0)))
+  vim.api.nvim_win_set_cursor(0, { row, col })
+  vim.fn.settagstack(window, {
+    items = { { tagname = target.name or "", from = { origin, cursor[1], cursor[2] + 1, 0 } } },
+  }, "t")
   return true
 end
 
@@ -1765,13 +1860,7 @@ local function target_group(path, project_root)
   return "project", 1
 end
 
-function M.jump(bufnr)
-  bufnr = bufnr or vim.api.nvim_get_current_buf()
-  local targets = M.candidates(bufnr)
-  if #targets == 0 then
-    vim.notify("crystal.nvim: definition not found", vim.log.levels.INFO)
-    return false
-  end
+local function choose_target(bufnr, targets, prompt)
   if #targets == 1 then
     return jump_to(targets[1])
   end
@@ -1786,7 +1875,7 @@ function M.jump(bufnr)
     return first.path < second.path
   end)
   vim.ui.select(targets, {
-    prompt = "Select Crystal definition",
+    prompt = prompt,
     format_item = function(target)
       local group = target_group(target.path, project_root)
       local owner = target.owner and target.owner .. "::" or ""
@@ -1801,21 +1890,48 @@ function M.jump(bufnr)
   return true
 end
 
+function M.jump(bufnr)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  local targets = M.candidates(bufnr)
+  if #targets == 0 then
+    vim.notify("crystal.nvim: definition not found", vim.log.levels.INFO)
+    return false
+  end
+  return choose_target(bufnr, targets, "Select Crystal definition")
+end
+
+function M.jump_implementation(bufnr)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  local targets = M.implementations(bufnr)
+  if #targets == 0 then
+    vim.notify("crystal.nvim: implementation not found", vim.log.levels.INFO)
+    return false
+  end
+  return choose_target(bufnr, targets, "Select Crystal implementation")
+end
+
+local function buffer_mappings(bufnr)
+  local mappings = {}
+  for _, mapping in ipairs(vim.api.nvim_buf_get_keymap(bufnr, "n")) do
+    mappings[mapping.lhs] = mapping
+  end
+  return mappings
+end
+
 local function map_definition(bufnr)
-  for lhs, rhs in pairs(managed_mappings[bufnr] or {}) do
-    if vim.fn.maparg(lhs, "n", false, true).rhs == rhs then
+  local existing = buffer_mappings(bufnr)
+  for lhs, callback in pairs(managed_mappings[bufnr] or {}) do
+    local mapping = existing[lhs]
+    if mapping and rawequal(mapping.callback, callback) then
       pcall(vim.keymap.del, "n", lhs, { buffer = bufnr })
     end
   end
   managed_mappings[bufnr] = {}
-  local mappings = {}
-  for _, mapping in ipairs(vim.api.nvim_buf_get_keymap(bufnr, "n")) do
-    mappings[mapping.lhs] = true
-  end
+  local mappings = buffer_mappings(bufnr)
   local function set_mapping(lhs, callback, desc)
     if lhs and not mappings[lhs] then
       vim.keymap.set("n", lhs, callback, { buffer = bufnr, desc = desc })
-      managed_mappings[bufnr][lhs] = vim.fn.maparg(lhs, "n", false, true).rhs
+      managed_mappings[bufnr][lhs] = callback
     end
   end
   if definition_mapping then
@@ -1825,12 +1941,7 @@ local function map_definition(bufnr)
   end
   if implementation_mapping then
     set_mapping(implementation_mapping, function()
-      local target = one(M.implementations(bufnr))
-      if target then
-        jump_to(target)
-      else
-        vim.notify("crystal.nvim: implementation not found", vim.log.levels.INFO)
-      end
+      M.jump_implementation(bufnr)
     end, "Crystal implementation")
   end
 end
@@ -1879,7 +1990,21 @@ function M.setup(options)
     vim.notify("crystal.nvim: unresolved requires\n" .. table.concat(lines, "\n"), vim.log.levels.WARN)
   end, { desc = "Show unresolved Crystal requires", force = true })
   local group = vim.api.nvim_create_augroup("CrystalNvimDefinitions", { clear = true })
-  invalidate_on_write()
+  vim.api.nvim_create_autocmd("BufWritePost", {
+    group = group,
+    pattern = "*.cr",
+    callback = function()
+      for _, cache in pairs(project_cache) do
+        cache.checked_at = nil
+      end
+    end,
+  })
+  vim.api.nvim_create_autocmd("BufWipeout", {
+    group = group,
+    callback = function(event)
+      managed_mappings[event.buf] = nil
+    end,
+  })
   vim.api.nvim_create_autocmd("FileType", {
     group = group,
     pattern = "crystal",

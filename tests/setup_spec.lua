@@ -126,7 +126,7 @@ describe("crystal-nvim.setup", function()
   it("enables only the definitions integration", function()
     load_plugin(lint, conform).setup({ lint = false, format = false, treesitter = false })
 
-    assert.equals(1, #vim.api.nvim_get_autocmds({ group = "CrystalNvimDefinitions" }))
+    assert.equals(1, #vim.api.nvim_get_autocmds({ group = "CrystalNvimDefinitions", event = "FileType" }))
     assert.is_false(pcall(vim.api.nvim_get_autocmds, { group = "CrystalNvimTreesitter" }))
   end)
 
@@ -138,7 +138,7 @@ describe("crystal-nvim.setup", function()
       definitions = { stdlib = true },
     })
 
-    assert.equals(1, #vim.api.nvim_get_autocmds({ group = "CrystalNvimDefinitions" }))
+    assert.equals(1, #vim.api.nvim_get_autocmds({ group = "CrystalNvimDefinitions", event = "FileType" }))
   end)
 
   it("continues when optional dependencies are unavailable", function()
