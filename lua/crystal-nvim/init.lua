@@ -10,23 +10,26 @@ local M = {}
 ---@field mappings? crystal-nvim.MappingsConfig
 
 ---@class crystal-nvim.Config
----@field lint? boolean
----@field format? boolean
+---@field lint? boolean|"auto"
+---@field format? boolean|"auto"
 ---@field treesitter? boolean
 ---@field definitions? boolean|crystal-nvim.DefinitionsConfig
 
 local defaults = {
-  lint = true,
-  format = true,
+  lint = "auto",
+  format = "auto",
   treesitter = true,
   definitions = true,
 }
 local active
 
-local function optional(module, feature, plugin)
+local function optional(module, feature, plugin, mode)
   local ok, loaded = pcall(require, module)
   if ok then
     return loaded
+  end
+  if mode == "auto" then
+    return nil
   end
   vim.notify_once(
     string.format("crystal.nvim: %s is disabled because %s is not installed", feature, plugin),
@@ -41,16 +44,16 @@ local function add_for_crystal(by_filetype, name)
   end
 end
 
-local function configure_linting()
-  local lint = optional("lint", "linting", "nvim-lint")
+local function configure_linting(mode)
+  local lint = optional("lint", "linting", "nvim-lint", mode)
   if lint then
     lint.linters.ameba = require("crystal-nvim.linters.ameba")
     add_for_crystal(lint.linters_by_ft, "ameba")
   end
 end
 
-local function configure_formatting()
-  local conform = optional("conform", "formatting", "conform.nvim")
+local function configure_formatting(mode)
+  local conform = optional("conform", "formatting", "conform.nvim", mode)
   if conform then
     conform.formatters_by_ft = conform.formatters_by_ft or {}
     add_for_crystal(conform.formatters_by_ft, "crystal")
@@ -87,6 +90,8 @@ local function validate_options(options)
     check(defaults[name] ~= nil, "unknown option '" .. name .. "'")
     if name == "definitions" and type(value) == "table" then
       validate_definitions(value)
+    elseif name == "lint" or name == "format" then
+      check(type(value) == "boolean" or value == "auto", "option '" .. name .. "' must be a boolean or \"auto\"")
     else
       check(type(value) == "boolean", "option '" .. name .. "' must be a boolean")
     end
@@ -101,10 +106,10 @@ function M.setup(opts)
   active = options
 
   if options.lint then
-    configure_linting()
+    configure_linting(options.lint)
   end
   if options.format then
-    configure_formatting()
+    configure_formatting(options.format)
   end
   if options.treesitter then
     require("crystal-nvim.treesitter").setup()

@@ -55,8 +55,8 @@ Example with lazy.nvim: >lua
 
 Defaults: >lua
     require("crystal-nvim").setup({
-      lint = true,
-      format = true,
+      lint = "auto",
+      format = "auto",
       treesitter = true,
       definitions = {
         stdlib = true,
@@ -70,14 +70,15 @@ Defaults: >lua
 <
                                                    *crystal-nvim-options-lint*
 lint ~
-    boolean. Registers the Ameba linter for the `crystal` filetype in
-    nvim-lint. Warns once when nvim-lint is missing. See
-    |crystal-nvim-lint|.
+    boolean or `"auto"`, default `"auto"`. Registers the Ameba linter for
+    the `crystal` filetype in nvim-lint. `"auto"` skips it silently when
+    nvim-lint is missing; `true` warns once. See |crystal-nvim-lint|.
 
                                                  *crystal-nvim-options-format*
 format ~
-    boolean. Registers the `crystal` formatter for the `crystal` filetype in
-    conform.nvim. Warns once when conform.nvim is missing. See
+    boolean or `"auto"`, default `"auto"`. Registers the `crystal` formatter
+    for the `crystal` filetype in conform.nvim. `"auto"` skips it silently
+    when conform.nvim is missing; `true` warns once. See
     |crystal-nvim-format|.
 
                                              *crystal-nvim-options-treesitter*
