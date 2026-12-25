@@ -1725,21 +1725,28 @@ function M.jump_implementation(bufnr)
   return choose_target(bufnr, targets, "Select Crystal implementation")
 end
 
+local function buffer_mappings(bufnr)
+  local mappings = {}
+  for _, mapping in ipairs(vim.api.nvim_buf_get_keymap(bufnr, "n")) do
+    mappings[mapping.lhs] = mapping
+  end
+  return mappings
+end
+
 local function map_definition(bufnr)
-  for lhs, rhs in pairs(managed_mappings[bufnr] or {}) do
-    if vim.fn.maparg(lhs, "n", false, true).rhs == rhs then
+  local existing = buffer_mappings(bufnr)
+  for lhs, callback in pairs(managed_mappings[bufnr] or {}) do
+    local mapping = existing[lhs]
+    if mapping and rawequal(mapping.callback, callback) then
       pcall(vim.keymap.del, "n", lhs, { buffer = bufnr })
     end
   end
   managed_mappings[bufnr] = {}
-  local mappings = {}
-  for _, mapping in ipairs(vim.api.nvim_buf_get_keymap(bufnr, "n")) do
-    mappings[mapping.lhs] = true
-  end
+  local mappings = buffer_mappings(bufnr)
   local function set_mapping(lhs, callback, desc)
     if lhs and not mappings[lhs] then
       vim.keymap.set("n", lhs, callback, { buffer = bufnr, desc = desc })
-      managed_mappings[bufnr][lhs] = vim.fn.maparg(lhs, "n", false, true).rhs
+      managed_mappings[bufnr][lhs] = callback
     end
   end
   if definition_mapping then
@@ -1798,6 +1805,12 @@ function M.setup(options)
     vim.notify("crystal.nvim: unresolved requires\n" .. table.concat(lines, "\n"), vim.log.levels.WARN)
   end, { desc = "Show unresolved Crystal requires", force = true })
   local group = vim.api.nvim_create_augroup("CrystalNvimDefinitions", { clear = true })
+  vim.api.nvim_create_autocmd("BufWipeout", {
+    group = group,
+    callback = function(event)
+      managed_mappings[event.buf] = nil
+    end,
+  })
   vim.api.nvim_create_autocmd("FileType", {
     group = group,
     pattern = "crystal",

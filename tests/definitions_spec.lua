@@ -140,6 +140,44 @@ describe("Crystal definitions", function()
     vim.api.nvim_buf_delete(other, { force = true })
   end)
 
+  it("keeps a user's Lua gd mapping that replaced the managed one", function()
+    definitions.setup()
+    local custom = function() end
+    vim.keymap.set("n", "gd", custom, { buffer = buffer })
+
+    definitions.setup()
+
+    local gd = vim.tbl_filter(function(mapping)
+      return mapping.lhs == "gd"
+    end, vim.api.nvim_buf_get_keymap(buffer, "n"))[1]
+    assert.is_true(rawequal(custom, gd.callback))
+    assert.equals("Crystal implementation", vim.fn.maparg("gD", "n", false, true).desc)
+  end)
+
+  it("replaces managed mappings in a noncurrent buffer when setup runs again", function()
+    local other = vim.api.nvim_create_buf(true, false)
+    vim.api.nvim_buf_set_name(other, root .. "/src/other-buffer.cr")
+    vim.bo[other].filetype = "crystal"
+    definitions.setup()
+    local custom = function() end
+    vim.keymap.set("n", "gd", custom, { buffer = buffer })
+
+    definitions.setup({ mappings = { definition = "gq" } })
+
+    local other_mappings = {}
+    for _, mapping in ipairs(vim.api.nvim_buf_get_keymap(other, "n")) do
+      other_mappings[mapping.lhs] = mapping
+    end
+    assert.is_nil(other_mappings.gd)
+    assert.equals("Crystal definition", other_mappings.gq.desc)
+    local gd = vim.tbl_filter(function(mapping)
+      return mapping.lhs == "gd"
+    end, vim.api.nvim_buf_get_keymap(buffer, "n"))[1]
+    assert.is_true(rawequal(custom, gd.callback))
+    vim.api.nvim_buf_delete(other, { force = true })
+    definitions.setup()
+  end)
+
   it("resolves project classes, structs, constants, and macros in the current namespace", function()
     local expected = {
       { 2, 10, "Widget", "class" },
