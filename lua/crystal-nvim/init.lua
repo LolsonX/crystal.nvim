@@ -7,6 +7,7 @@ local M = {}
 ---@class crystal-nvim.DefinitionsConfig
 ---@field stdlib? boolean
 ---@field tagfunc? boolean
+---@field cache_dir? string
 ---@field mappings? crystal-nvim.MappingsConfig
 
 ---@class crystal-nvim.Config
@@ -22,6 +23,7 @@ local defaults = {
   definitions = true,
 }
 local active
+local definition_types = { stdlib = "boolean", tagfunc = "boolean", cache_dir = "string" }
 
 local function optional(module, feature, plugin, mode)
   local ok, loaded = pcall(require, module)
@@ -79,8 +81,9 @@ local function validate_definitions(definitions)
     if name == "mappings" then
       validate_mappings(value)
     else
-      check(name == "stdlib" or name == "tagfunc", "unknown definitions option '" .. name .. "'")
-      check(type(value) == "boolean", "definitions." .. name .. " must be a boolean")
+      local expected = definition_types[name]
+      check(expected ~= nil, "unknown definitions option '" .. name .. "'")
+      check(type(value) == expected, "definitions." .. name .. " must be a " .. expected)
     end
   end
 end

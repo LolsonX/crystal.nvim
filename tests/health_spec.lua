@@ -121,12 +121,12 @@ describe("Crystal health", function()
   end)
 
   it("reports enabled definitions and the cache directory", function()
-    setup()
+    setup({ definitions = { cache_dir = root .. "/configured" } })
 
     health.check()
 
     assert.is_true(has("ok", "Definitions enabled"))
-    assert.is_true(has("info", "Cache directory: " .. require("crystal-nvim.definitions.cache").directory()))
+    assert.is_true(has("info", "Cache directory: " .. root .. "/configured"))
   end)
 
   it("reports the configured mappings in a Crystal buffer", function()

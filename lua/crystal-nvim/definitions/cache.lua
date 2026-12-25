@@ -7,9 +7,16 @@ local project_cache = {}
 local pending_writes = {}
 local write_scheduled = false
 local cache_clock = 0
+local configured_directory
+
+function M.configure(options)
+  configured_directory = options.cache_dir and vim.fn.expand(options.cache_dir)
+end
 
 function M.directory()
-  return vim.g.crystal_nvim_cache_dir or vim.fs.joinpath(vim.fn.stdpath("cache"), "crystal-nvim", "definitions")
+  return configured_directory
+    or vim.g.crystal_nvim_cache_dir
+    or vim.fs.joinpath(vim.fn.stdpath("cache"), "crystal-nvim", "definitions")
 end
 
 function M.file(root, prefix)

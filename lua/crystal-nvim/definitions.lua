@@ -53,6 +53,7 @@ end
 
 function M.setup(options)
   options = options or {}
+  store.configure(options)
   stdlib.configure(options)
   navigation.configure(options.mappings or {})
   tags.configure(options.tagfunc)

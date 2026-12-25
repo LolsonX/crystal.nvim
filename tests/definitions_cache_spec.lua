@@ -116,6 +116,15 @@ describe("Crystal definition cache", function()
     assert.is_nil(definitions.find(buffer))
   end)
 
+  it("uses the configured cache directory before the global variable", function()
+    definitions.setup({ cache_dir = root .. "/configured" })
+    local configured = require("crystal-nvim.definitions.cache").directory()
+    definitions.setup()
+
+    assert.equals(root .. "/configured", configured)
+    assert.equals(root .. "/cache", require("crystal-nvim.definitions.cache").directory())
+  end)
+
   it("clears persisted definition caches with a command", function()
     local cache_file = vim.g.crystal_nvim_cache_dir .. "/" .. string.rep("a", 64) .. ".mpack"
     write(cache_file, { "cache" })

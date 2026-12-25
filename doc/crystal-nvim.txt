@@ -61,6 +61,7 @@ Defaults: >lua
       definitions = {
         stdlib = true,
         tagfunc = true,
+        cache_dir = nil,
         mappings = {
           definition = "gd",
           implementation = "gD",
@@ -100,6 +101,11 @@ definitions.stdlib ~
 definitions.tagfunc ~
     boolean, default `true`. Sets 'tagfunc' on Crystal buffers. See
     |crystal-nvim-tagfunc|.
+
+                                  *crystal-nvim-options-definitions.cache_dir*
+definitions.cache_dir ~
+    string, default unset. Directory for persisted indexes. `~` is
+    expanded. See |crystal-nvim-caching|.
 
                                    *crystal-nvim-options-definitions.mappings*
 definitions.mappings ~
@@ -196,8 +202,9 @@ Disable with `definitions = { tagfunc = false }`.
 Project indexes build in the background when a Crystal buffer opens and
 include unsaved buffers. Large changed projects show "Indexing Crystal
 project..." while indexing. Indexes and the standard library index persist
-as msgpack files in `stdpath("cache")/crystal-nvim/definitions`, or in
-`vim.g.crystal_nvim_cache_dir` when set. Changed files are reparsed on the
+as msgpack files in `definitions.cache_dir`, else in
+`vim.g.crystal_nvim_cache_dir`, else in
+`stdpath("cache")/crystal-nvim/definitions`. Changed files are reparsed on the
 next lookup. |:CrystalDefinitionsClearCache| removes the files.
 
 ==============================================================================
