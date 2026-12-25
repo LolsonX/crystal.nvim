@@ -1,2 +1,6 @@
 std = "vim"
 exclude = [".tests/**"]
+
+[lints]
+global_usage = "allow"
+mixed_table = "allow"
