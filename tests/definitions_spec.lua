@@ -10,6 +10,12 @@ package.path = table.concat({
 
 local definitions = require("crystal-nvim.definitions")
 
+local function temp_dir()
+  local path = vim.fn.tempname()
+  vim.fn.mkdir(path, "p")
+  return vim.uv.fs_realpath(path)
+end
+
 local function write(path, lines)
   vim.fn.mkdir(vim.fn.fnamemodify(path, ":h"), "p")
   vim.fn.writefile(lines, path)
@@ -20,7 +26,7 @@ describe("Crystal definitions", function()
   local buffer
 
   before_each(function()
-    root = vim.fn.tempname()
+    root = temp_dir()
     vim.g.crystal_nvim_cache_dir = root .. "/cache"
     write(root .. "/shard.yml", { "name: definitions-spec" })
     write(root .. "/src/types.cr", {
@@ -1285,7 +1291,7 @@ describe("Crystal definitions", function()
   end)
 
   it("resolves aliases from the standard library", function()
-    local stdlib = vim.fn.tempname()
+    local stdlib = temp_dir()
     write(stdlib .. "/prelude.cr", {
       "lib LibC",
       "  alias SizeT = ULong",
@@ -1324,7 +1330,7 @@ describe("Crystal definitions", function()
   end)
 
   it("discovers standard library roots from CRYSTAL_PATH", function()
-    local stdlib = vim.fn.tempname()
+    local stdlib = temp_dir()
     write(stdlib .. "/prelude.cr", { "class String", "end" })
     write(stdlib .. "/json.cr", { "module JSON", "end" })
     vim.api.nvim_buf_set_lines(buffer, 0, -1, false, { "String" })
