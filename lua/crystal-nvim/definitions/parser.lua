@@ -39,6 +39,18 @@ function M.normalize(name)
   return normalized
 end
 
+function M.type_names(text)
+  local names = {}
+  for part in text:gsub("%b()", ""):gmatch("[^|]+") do
+    part = vim.trim(part)
+    local name = part == "self" and "self" or part:match("^:*([A-Z][%w_:]*)")
+    if name and name ~= "Nil" then
+      table.insert(names, name)
+    end
+  end
+  return names
+end
+
 function M.join_scope(scope, name)
   if name:find("::", 1, true) then
     return name
@@ -140,6 +152,11 @@ local function add_symbol(index, node, source, path, kind, owner, routine, visib
   if kind == "method" then
     symbol.visibility = visibility or "public"
     symbol.class_method = node:field("class")[1] ~= nil
+    for _, type in ipairs(node:field("type")) do
+      if type:named() then
+        symbol.return_types = M.type_names(text(type, source))
+      end
+    end
   end
   local superclass = kind == "class" and node:field("superclass")[1]
   if superclass then
@@ -147,13 +164,12 @@ local function add_symbol(index, node, source, path, kind, owner, routine, visib
   end
   if kind == "variable" then
     local rhs = node:field("rhs")[1]
-    symbol.value_type = (rhs and text(rhs, source) or ""):match("^%s*([A-Z][%w_:]*)%.new%f[%W]")
+    local value = rhs and vim.trim(text(rhs, source):match("[^\r\n]*")) or ""
+    symbol.value_type = value:match("^([A-Z][%w_:]*)%.new%f[%W]")
+    symbol.value_expr = value ~= "" and value:sub(1, 200) or nil
     local type = node:field("type")[1]
     if type then
-      symbol.value_types = {}
-      for value_type in text(type, source):gmatch("[A-Z][%w_:]*") do
-        table.insert(symbol.value_types, M.normalize(value_type))
-      end
+      symbol.value_types = M.type_names(text(type, source))
       symbol.value_type = symbol.value_types[1] or symbol.value_type
     end
   end
@@ -281,6 +297,8 @@ local function add_parameters(index, method, lines)
     local name, start = parameter_name(segment.text)
     if name then
       local row, col = unpack(segment.positions[start])
+      local restriction = segment.text:sub(start + #name):match("^%s*:%s*([^=]+)")
+      local value_types = restriction and M.type_names(restriction)
       add_to_index(index, {
         name = name,
         full_name = method.full_name .. "." .. name,
@@ -292,6 +310,8 @@ local function add_parameters(index, method, lines)
         end_row = row,
         end_col = col + #name,
         routine = method,
+        value_types = value_types and #value_types > 0 and value_types or nil,
+        value_type = value_types and value_types[1],
         preview = vim.trim(lines[row + 1] or header),
       })
     end
