@@ -99,6 +99,13 @@ local function buffer_mappings(bufnr)
   return mappings
 end
 
+local function report_skipped(name, lhs)
+  vim.notify_once(
+    string.format("crystal.nvim: %s is already mapped in this buffer; set definitions.mappings.%s to use another key", lhs, name),
+    vim.log.levels.DEBUG
+  )
+end
+
 function M.attach(bufnr, handlers)
   local existing = buffer_mappings(bufnr)
   for lhs, callback in pairs(managed[bufnr] or {}) do
@@ -110,7 +117,9 @@ function M.attach(bufnr, handlers)
   existing = buffer_mappings(bufnr)
   for _, name in ipairs({ "definition", "implementation" }) do
     local lhs = keys[name]
-    if lhs and not existing[lhs] then
+    if lhs and existing[lhs] then
+      report_skipped(name, lhs)
+    elseif lhs then
       local callback = function()
         handlers[name](bufnr)
       end

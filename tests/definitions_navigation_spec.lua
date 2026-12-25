@@ -45,6 +45,24 @@ describe("Crystal definition navigation", function()
     assert.equals("<cmd>echo 'custom'<cr>", vim.fn.maparg("gd", "n", false, true).rhs)
   end)
 
+  it("tells the user once when an existing mapping is kept", function()
+    local notify_once = vim.notify_once
+    local notifications = {}
+    vim.notify_once = function(message, level)
+      table.insert(notifications, { message, level })
+    end
+    vim.keymap.set("n", "gd", "<cmd>echo 'custom'<cr>", { buffer = buffer })
+    definitions.setup()
+    vim.notify_once = notify_once
+
+    assert.same({
+      {
+        "crystal.nvim: gd is already mapped in this buffer; set definitions.mappings.definition to use another key",
+        vim.log.levels.DEBUG,
+      },
+    }, notifications)
+  end)
+
   it("preserves a noncurrent Crystal buffer's gd mapping", function()
     local other = vim.api.nvim_create_buf(true, false)
     vim.api.nvim_buf_set_name(other, root .. "/src/other-buffer.cr")
