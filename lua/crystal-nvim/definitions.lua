@@ -297,7 +297,10 @@ end
 local function stored_symbols(index)
   local symbols = {}
   for _, symbol in ipairs(index.symbols) do
-    local stored = vim.deepcopy(symbol)
+    local stored = {}
+    for key, value in pairs(symbol) do
+      stored[key] = value
+    end
     stored.routine_id = symbol.routine and routine_id(symbol.routine) or nil
     stored.routine = nil
     table.insert(symbols, stored)
