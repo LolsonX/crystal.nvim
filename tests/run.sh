@@ -31,7 +31,7 @@ for spec in "${specs[@]}"; do
     failed+=("$spec")
     continue
   fi
-  if nvim --headless --noplugin -u tests/minimal_init.lua -c "lua require('plenary.busted').run(vim.fn.fnamemodify([[$spec]], ':p'))" ${nvim_args[@]+"${nvim_args[@]}"}; then
+  if nvim --headless --noplugin -u tests/minimal_init.lua -c "lua xpcall(function() require('plenary.busted').run(vim.fn.fnamemodify([[$spec]], ':p')) end, function(err) io.stderr:write(tostring(err) .. '\n') vim.cmd('cquit 1') end)" ${nvim_args[@]+"${nvim_args[@]}"}; then
     passed+=("$spec")
   else
     failed+=("$spec")
