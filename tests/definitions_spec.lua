@@ -788,6 +788,64 @@ describe("Crystal definitions", function()
     assert.equals(2, target.row)
   end)
 
+  it("jumps to implementations through the gD mapping", function()
+    write(root .. "/src/overrides.cr", {
+      "module App",
+      "  class Parent",
+      "    def draw",
+      "    end",
+      "    def paint",
+      "    end",
+      "  end",
+      "  class Child < Parent",
+      "    def draw",
+      "    end",
+      "    def show",
+      "      draw",
+      "      paint",
+      "      missing",
+      "    end",
+      "  end",
+      "end",
+    })
+    vim.api.nvim_buf_set_name(buffer, root .. "/src/overrides.cr")
+    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, vim.fn.readfile(root .. "/src/overrides.cr"))
+    vim.bo[buffer].modified = false
+    definitions.setup()
+    local implementation = vim.fn.maparg("gD", "n", false, true).callback
+    local original_select = vim.ui.select
+    local original_notify = vim.notify
+    local selected
+    local notified
+    vim.ui.select = function(items, options, callback)
+      selected = { items = items, options = options }
+      callback(vim.tbl_filter(function(item)
+        return item.owner == "App::Parent"
+      end, items)[1])
+    end
+    vim.notify = function(message)
+      notified = message
+    end
+
+    vim.api.nvim_win_set_cursor(0, { 13, 7 })
+    implementation()
+    assert.is_nil(selected)
+    assert.same({ 5, 4 }, vim.api.nvim_win_get_cursor(0))
+
+    vim.api.nvim_win_set_cursor(0, { 12, 7 })
+    implementation()
+    assert.equals("Select Crystal implementation", selected.options.prompt)
+    assert.equals(2, #selected.items)
+    assert.same({ 3, 4 }, vim.api.nvim_win_get_cursor(0))
+
+    vim.api.nvim_win_set_cursor(0, { 14, 7 })
+    implementation()
+    vim.ui.select = original_select
+    vim.notify = original_notify
+    assert.equals("crystal.nvim: implementation not found", notified)
+    assert.same({ 14, 7 }, vim.api.nvim_win_get_cursor(0))
+  end)
+
   it("indexes method visibility", function()
     write(root .. "/src/visibility.cr", {
       "module App",

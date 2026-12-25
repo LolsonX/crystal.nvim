@@ -1675,13 +1675,7 @@ local function target_group(path, project_root)
   return "project", 1
 end
 
-function M.jump(bufnr)
-  bufnr = bufnr or vim.api.nvim_get_current_buf()
-  local targets = M.candidates(bufnr)
-  if #targets == 0 then
-    vim.notify("crystal.nvim: definition not found", vim.log.levels.INFO)
-    return false
-  end
+local function choose_target(bufnr, targets, prompt)
   if #targets == 1 then
     return jump_to(targets[1])
   end
@@ -1696,7 +1690,7 @@ function M.jump(bufnr)
     return first.path < second.path
   end)
   vim.ui.select(targets, {
-    prompt = "Select Crystal definition",
+    prompt = prompt,
     format_item = function(target)
       local group = target_group(target.path, project_root)
       local owner = target.owner and target.owner .. "::" or ""
@@ -1709,6 +1703,26 @@ function M.jump(bufnr)
     end
   end)
   return true
+end
+
+function M.jump(bufnr)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  local targets = M.candidates(bufnr)
+  if #targets == 0 then
+    vim.notify("crystal.nvim: definition not found", vim.log.levels.INFO)
+    return false
+  end
+  return choose_target(bufnr, targets, "Select Crystal definition")
+end
+
+function M.jump_implementation(bufnr)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  local targets = M.implementations(bufnr)
+  if #targets == 0 then
+    vim.notify("crystal.nvim: implementation not found", vim.log.levels.INFO)
+    return false
+  end
+  return choose_target(bufnr, targets, "Select Crystal implementation")
 end
 
 local function map_definition(bufnr)
@@ -1735,12 +1749,7 @@ local function map_definition(bufnr)
   end
   if implementation_mapping then
     set_mapping(implementation_mapping, function()
-      local target = one(M.implementations(bufnr))
-      if target then
-        jump_to(target)
-      else
-        vim.notify("crystal.nvim: implementation not found", vim.log.levels.INFO)
-      end
+      M.jump_implementation(bufnr)
     end, "Crystal implementation")
   end
 end
