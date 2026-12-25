@@ -121,7 +121,15 @@ After setup, update nvim-treesitter and install the Crystal parser:
 ```
 lua/crystal-nvim/
 ├── init.lua          -- setup() and option validation
-├── definitions.lua   -- gd/gD navigation and require resolution
+├── definitions.lua   -- public definitions API and setup
+├── definitions/
+│   ├── paths.lua      -- project roots and source discovery
+│   ├── parser.lua     -- Tree-sitter symbol index
+│   ├── cache.lua      -- project and disk caches, background indexing
+│   ├── stdlib.lua     -- standard library index
+│   ├── requires.lua   -- require resolution and diagnostics
+│   ├── lookup.lua     -- symbol lookup under the cursor
+│   └── navigation.lua -- jumps, picker and mappings
 ├── health.lua        -- :checkhealth crystal-nvim
 ├── platform.lua      -- LibC target detection
 ├── treesitter.lua    -- Crystal parser registration
