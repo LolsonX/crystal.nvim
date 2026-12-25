@@ -137,13 +137,24 @@ lua/crystal-nvim/
 queries/crystal/endwise.scm -- Endwise queries
 ```
 
-## Tests
+## Development
 
-```bash
-tests/run.sh
-```
+Tasks run through [just](https://github.com/casey/just); each recipe wraps a script you can also run directly.
 
-Specs need [plenary.nvim](https://github.com/nvim-lua/plenary.nvim) under `$DEPS_DIR` (default `~/.local/share/nvim/lazy`) and the Crystal parser in `~/.local/share/nvim/site/parser`.
+| Command | Does |
+|---|---|
+| `just deps` | `scripts/deps.sh`: clones plenary.nvim and builds the Crystal parser at the revision pinned in `scripts/tree-sitter-crystal.rev` |
+| `just test` | `tests/run.sh`: setup smoke test, then every `tests/*_spec.lua` in its own Neovim |
+| `just test tests/ameba_spec.lua` | runs only the given spec files |
+| `just lint` | `stylua --check .` and `selene .` |
+| `just fmt` | formats with stylua |
+| `just bench [files]` | `scripts/bench.sh`: definitions benchmark over a generated require graph (default 200 files) |
+| `just check` | lint, then tests |
+| `just helptags` | regenerates `doc/tags` |
+
+Tests never touch your own Neovim setup. Dependencies live in `.tests/` (ignored by git; override with `DEPS_DIR`), and `tests/run.sh` points `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` into `.tests/xdg/`. The parser is built with `cc` (or `gcc` on Linux) into `.tests/site/parser` and rebuilt when the pinned revision changes. `tests/run.sh` bootstraps dependencies first; set `SKIP_DEPS=1` to skip that when working offline.
+
+Set `CRYSTAL_NVIM_BENCH_ROOT` to a Crystal project to also run the prewarm benchmark.
 
 ## Manual integration (if needed)
 
