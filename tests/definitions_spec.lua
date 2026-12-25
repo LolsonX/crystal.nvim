@@ -1346,6 +1346,20 @@ describe("Crystal definitions", function()
     assert.is_nil(definitions.find(buffer))
   end)
 
+  it("skips dot directories when indexing a project", function()
+    write(root .. "/.hidden/hidden.cr", {
+      "module App",
+      "  class Hidden",
+      "  end",
+      "end",
+    })
+    definitions.clear_cache()
+    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, { "App::Hidden" })
+    vim.api.nvim_win_set_cursor(0, { 1, 6 })
+
+    assert.is_nil(definitions.find(buffer))
+  end)
+
   it("indexes Crystal files added after the project cache is created", function()
     definitions.clear_cache()
     vim.api.nvim_win_set_cursor(0, { 2, 12 })

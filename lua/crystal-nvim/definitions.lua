@@ -366,7 +366,9 @@ local function crystal_paths(root)
         local stat = vim.uv.fs_stat(path)
         kind = stat and stat.type
       end
-      if kind == "directory" then
+      if kind == "directory" and name:sub(1, 1) == "." then
+        kind = nil
+      elseif kind == "directory" then
         local stat = vim.uv.fs_lstat(path)
         if not stat or stat.type ~= "link" then
           visit(path)
