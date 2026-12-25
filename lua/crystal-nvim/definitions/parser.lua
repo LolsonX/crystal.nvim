@@ -32,7 +32,11 @@ M.scope_kinds = {
 local routine_kinds = { method = true, macro = true, fun = true }
 
 function M.normalize(name)
-  return vim.trim(name:gsub("^::", ""):gsub("%b()", ""):gsub("%?$", ""):gsub("%.$", ""))
+  local normalized = vim.trim(name:gsub("^::", ""):gsub("%b()", ""):gsub("%.$", ""))
+  if normalized:match("^[A-Z][%w_:]*%?$") then
+    return normalized:sub(1, -2)
+  end
+  return normalized
 end
 
 function M.join_scope(scope, name)
