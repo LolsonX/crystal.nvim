@@ -22,9 +22,6 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
         neovim: [v0.12.0, stable, nightly]
-    env:
-      DEPS_DIR: /tmp/nvim-deps
-      TREE_SITTER_CRYSTAL_REV: 50ca9e6fcfb16a2cbcad59203cfd8ad650e25c49
     steps:
       - uses: actions/checkout@v4
 
@@ -41,32 +38,57 @@ jobs:
           tar xzf "$archive"
           echo "$PWD/$directory/bin" >> "$GITHUB_PATH"
 
-      - name: Install dependencies
-        run: |
-          if [[ "$RUNNER_OS" == "Linux" ]]; then
-            sudo apt-get update && sudo apt-get install -y gcc
-          fi
+      - name: Install compiler
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y gcc
 
-      - name: Install plenary.nvim
-        run: git clone --depth 1 https://github.com/nvim-lua/plenary.nvim.git "$DEPS_DIR/plenary.nvim"
+      - name: Cache test dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            .tests/plenary.nvim
+            .tests/site
+          key: test-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/tree-sitter-crystal.rev', 'scripts/deps.sh') }}
 
-      - name: Compile Crystal TS parser
-        run: |
-          git init "$DEPS_DIR/tree-sitter-crystal"
-          git -C "$DEPS_DIR/tree-sitter-crystal" remote add origin https://github.com/crystal-lang-tools/tree-sitter-crystal.git
-          git -C "$DEPS_DIR/tree-sitter-crystal" fetch --depth 1 origin "$TREE_SITTER_CRYSTAL_REV"
-          git -C "$DEPS_DIR/tree-sitter-crystal" checkout --detach FETCH_HEAD
-          cd "$DEPS_DIR/tree-sitter-crystal"
-          if [[ "$RUNNER_OS" == "Linux" ]]; then
-            gcc -shared -fPIC -o crystal.so src/parser.c src/scanner.c src/unicode.c -I src -O2
-          else
-            cc -dynamiclib -o crystal.so src/parser.c src/scanner.c src/unicode.c -I src -O2
-          fi
-          mkdir -p "$HOME/.local/share/nvim/site/parser"
-          cp crystal.so "$HOME/.local/share/nvim/site/parser/"
+      - name: Install test dependencies
+        run: scripts/deps.sh
 
       - name: Run tests
+        env:
+          SKIP_DEPS: "1"
         run: tests/run.sh
+
+      - name: Benchmark smoke test
+        if: matrix.os == 'ubuntu-latest' && matrix.neovim == 'stable'
+        env:
+          SKIP_DEPS: "1"
+          CRYSTAL_NVIM_BENCH_FILES: "50"
+        run: scripts/bench.sh
+
+  lint:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    env:
+      SELENE_VERSION: 0.33.0
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check formatting
+        uses: JohnnyMorganz/stylua-action@v5.0.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          version: 2.7.0
+          args: --check .
+
+      - name: Install selene
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/selene.zip" "https://github.com/Kampfkarren/selene/releases/download/$SELENE_VERSION/selene-$SELENE_VERSION-linux.zip"
+          unzip -q "$RUNNER_TEMP/selene.zip" -d "$RUNNER_TEMP/selene"
+          chmod +x "$RUNNER_TEMP/selene/selene"
+          echo "$RUNNER_TEMP/selene" >> "$GITHUB_PATH"
+
+      - name: Run selene
+        run: selene .
 
   release:
     needs: test
