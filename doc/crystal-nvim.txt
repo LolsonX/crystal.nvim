@@ -1,0 +1,249 @@
+*crystal-nvim.txt*  Crystal language support for Neovim
+
+==============================================================================
+CONTENTS                                               *crystal-nvim-contents*
+
+  1. Introduction ........................... |crystal-nvim-introduction|
+  2. Setup .................................. |crystal-nvim-setup|
+  3. Options ................................ |crystal-nvim-options|
+  4. Definitions ............................ |crystal-nvim-definitions|
+  5. Mappings ............................... |crystal-nvim-mappings|
+  6. Tag function ........................... |crystal-nvim-tagfunc|
+  7. Commands ............................... |crystal-nvim-commands|
+  8. Caching ................................ |crystal-nvim-caching|
+  9. Integrations ........................... |crystal-nvim-integrations|
+  10. Health ................................ |crystal-nvim-health|
+
+==============================================================================
+1. INTRODUCTION                     *crystal-nvim* *crystal-nvim-introduction*
+
+crystal.nvim adds Crystal support to Neovim:
+
+- Ameba linting through nvim-lint.
+- `crystal tool format` formatting through conform.nvim.
+- Registration of the Crystal Tree-sitter parser with nvim-treesitter.
+- `end` insertion through nvim-treesitter-endwise.
+- Go to definition and implementation without an LSP client.
+
+The plugin does nothing until |crystal-nvim.setup()| is called.
+
+==============================================================================
+2. SETUP                                                  *crystal-nvim-setup*
+
+                                                        *crystal-nvim.setup()*
+require("crystal-nvim").setup({opts})
+    Registers the enabled integrations. {opts} is an optional table of
+    |crystal-nvim-options|. Unknown options and wrong types raise an error.
+    Calling it again applies the new options.
+
+Example with lazy.nvim: >lua
+    return {
+      "LolsonX/crystal.nvim",
+      dependencies = {
+        "mfussenegger/nvim-lint",
+        "stevearc/conform.nvim",
+        "nvim-treesitter/nvim-treesitter",
+        "RRethy/nvim-treesitter-endwise",
+      },
+      config = function()
+        require("crystal-nvim").setup()
+      end,
+    }
+<
+==============================================================================
+3. OPTIONS                                              *crystal-nvim-options*
+
+Defaults: >lua
+    require("crystal-nvim").setup({
+      lint = true,
+      format = true,
+      treesitter = true,
+      definitions = {
+        stdlib = true,
+        tagfunc = true,
+        mappings = {
+          definition = "gd",
+          implementation = "gD",
+        },
+      },
+    })
+<
+                                                   *crystal-nvim-options-lint*
+lint ~
+    boolean. Registers the Ameba linter for the `crystal` filetype in
+    nvim-lint. Warns once when nvim-lint is missing. See
+    |crystal-nvim-lint|.
+
+                                                 *crystal-nvim-options-format*
+format ~
+    boolean. Registers the `crystal` formatter for the `crystal` filetype in
+    conform.nvim. Warns once when conform.nvim is missing. See
+    |crystal-nvim-format|.
+
+                                             *crystal-nvim-options-treesitter*
+treesitter ~
+    boolean. Registers the Crystal parser with nvim-treesitter on
+    `TSUpdate`. See |crystal-nvim-treesitter|.
+
+                                            *crystal-nvim-options-definitions*
+definitions ~
+    boolean or table. `false` disables |crystal-nvim-definitions|. A table
+    enables them with the options below.
+
+                                     *crystal-nvim-options-definitions.stdlib*
+definitions.stdlib ~
+    boolean, default `true`. Also searches the Crystal standard library,
+    found through `crystal env CRYSTAL_PATH`.
+
+                                    *crystal-nvim-options-definitions.tagfunc*
+definitions.tagfunc ~
+    boolean, default `true`. Sets 'tagfunc' on Crystal buffers. See
+    |crystal-nvim-tagfunc|.
+
+                                   *crystal-nvim-options-definitions.mappings*
+definitions.mappings ~
+    table with the keys `definition` (default `"gd"`) and `implementation`
+    (default `"gD"`). Each value is a key sequence or `false` to disable
+    that mapping. See |crystal-nvim-mappings|.
+
+==============================================================================
+4. DEFINITIONS                                      *crystal-nvim-definitions*
+
+Definitions are found by parsing Crystal sources with Tree-sitter. Nothing
+is compiled and no project file is written. A lookup searches:
+
+- The project under the nearest `shard.yml`, falling back to the nearest
+  `.git` directory.
+- Shards installed in the project's `lib/` directory.
+- The Crystal standard library, unless `definitions.stdlib` is `false`.
+
+Lookups follow `require` chains: relative paths, `src/` paths, bare shard
+names, `shard/path`, `*` and `**` wildcards, and `foo/foo.cr` for
+`require "foo"`. Shards resolve through `shard.yml` and `shard.lock`. A file
+without a resolvable require falls back to the whole project.
+
+Indexed declarations: classes, modules, structs, enums, libs, unions,
+annotations, aliases, constants, methods, macros and `fun` declarations.
+Local variables and method arguments resolve to their nearest declaration.
+Instance methods resolve when the receiver's type is known from `Type.new`
+or a generic, nilable or union type declaration. Private methods are hidden
+outside their owning type and protected methods outside its hierarchy.
+
+Several matches open |vim.ui.select()| with project results first, then
+shards, then the standard library. Jumps are recorded in the |jumplist| and
+the |tagstack|, so |CTRL-O| and |CTRL-T| return to the start.
+
+==============================================================================
+5. MAPPINGS                                            *crystal-nvim-mappings*
+
+                                                           *crystal-nvim-gd*
+gd                      Jump to the declaration under the cursor.
+
+                                                           *crystal-nvim-gD*
+gD                      Jump to the implementation of the method under the
+                        cursor in the enclosing class, its superclasses and
+                        its included or extended modules.
+
+Both mappings are buffer-local to Crystal buffers. A key the buffer already
+maps, for example an LSP `gd`, is kept and a debug message names the
+option to change. Change or disable the keys with
+|crystal-nvim-options-definitions.mappings|.
+
+                                                *<Plug>(crystal-definition)*
+<Plug>(crystal-definition)
+                        Jump to the declaration under the cursor.
+
+                                            *<Plug>(crystal-implementation)*
+<Plug>(crystal-implementation)
+                        Jump to the implementation under the cursor.
+
+The |<Plug>| mappings are defined by setup and run the same code as the
+default mappings. Use them for your own keys: >lua
+    vim.keymap.set("n", "<leader>cd", "<Plug>(crystal-definition)")
+<
+==============================================================================
+6. TAG FUNCTION                                         *crystal-nvim-tagfunc*
+
+Crystal buffers get a buffer-local 'tagfunc' backed by the definitions
+lookup, so |CTRL-]|, |:tag|, |:tjump|, |:tselect| and |CTRL-W_]| work
+without a tags file. A 'tagfunc' already set for the buffer is kept.
+
+- From the cursor (|CTRL-]|, |CTRL-W_]|) the lookup matches |crystal-nvim-gd|.
+- For a name (`:tag Widget`, `:tag App::Widget`) every declaration with
+  that name or full name is listed.
+- Regular expressions (`:tag /pattern`), insert-mode completion and names
+  without a match fall back to the 'tags' files.
+
+Disable with `definitions = { tagfunc = false }`.
+
+==============================================================================
+7. COMMANDS                                            *crystal-nvim-commands*
+
+                                                 *:CrystalDefinitionsRequires*
+:CrystalDefinitionsRequires
+                        Report unresolved relative, project and shard
+                        requires and undeclared shards as diagnostics and in
+                        the |quickfix| list.
+
+                                               *:CrystalDefinitionsClearCache*
+:CrystalDefinitionsClearCache
+                        Clear the persisted and in-memory definition caches.
+
+==============================================================================
+8. CACHING                                              *crystal-nvim-caching*
+
+Project indexes build in the background when a Crystal buffer opens and
+include unsaved buffers. Large changed projects show "Indexing Crystal
+project..." while indexing. Indexes and the standard library index persist
+as msgpack files in `stdpath("cache")/crystal-nvim/definitions`, or in
+`vim.g.crystal_nvim_cache_dir` when set. Changed files are reparsed on the
+next lookup. |:CrystalDefinitionsClearCache| removes the files.
+
+==============================================================================
+9. INTEGRATIONS                                    *crystal-nvim-integrations*
+
+The plugin registers integrations only. Run linting and formatting from
+your own events or mappings.
+
+                                                           *crystal-nvim-lint*
+Linting ~
+Adds the `ameba` linter to `lint.linters_by_ft.crystal`. Ameba runs from
+the project's `bin/ameba` when present, otherwise from `PATH`. Run it with,
+for example: >lua
+    vim.api.nvim_create_autocmd("BufWritePost", {
+      pattern = "*.cr",
+      callback = function()
+        require("lint").try_lint()
+      end,
+    })
+<
+                                                         *crystal-nvim-format*
+Formatting ~
+Adds the `crystal` formatter (`crystal tool format`) to
+`conform.formatters_by_ft.crystal`.
+
+                                                     *crystal-nvim-treesitter*
+Tree-sitter ~
+Registers the Crystal parser with nvim-treesitter. Install it with: >vim
+    :TSUpdate
+    :TSInstall crystal
+<
+                                                        *crystal-nvim-endwise*
+Endwise ~
+Ships `queries/crystal/endwise.scm` for nvim-treesitter-endwise, found
+through 'runtimepath'. Install the plugin to insert `end` automatically.
+
+==============================================================================
+10. HEALTH                                               *crystal-nvim-health*
+
+Run `:checkhealth crystal-nvim` to check:
+
+- The Crystal executable and the Tree-sitter parser.
+- nvim-lint, the Ameba executable it would use, conform.nvim and
+  nvim-treesitter-endwise.
+- Whether definitions are enabled, the cache directory and the standard
+  library path.
+- The configured mappings in the current Crystal buffer, including keys
+  that another mapping owns.
+
+ vim:tw=78:ts=8:ft=help:norl:
