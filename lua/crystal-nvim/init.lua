@@ -7,75 +7,72 @@ local defaults = {
   definitions = true,
 }
 
-local function append_unique(items, item)
-  for _, existing in ipairs(items) do
-    if existing == item then
-      return
-    end
+local function optional(module, feature, plugin)
+  local ok, loaded = pcall(require, module)
+  if ok then
+    return loaded
   end
-
-  table.insert(items, item)
-end
-
-local function notify_missing_dependency(feature, dependency)
   vim.notify_once(
-    string.format("crystal.nvim: %s is disabled because %s is not installed", feature, dependency),
+    string.format("crystal.nvim: %s is disabled because %s is not installed", feature, plugin),
     vim.log.levels.WARN
   )
 end
 
-local function configure_linting()
-  local ok, lint = pcall(require, "lint")
-  if not ok then
-    notify_missing_dependency("linting", "nvim-lint")
-    return
+local function add_for_crystal(by_filetype, name)
+  by_filetype.crystal = by_filetype.crystal or {}
+  if not vim.list_contains(by_filetype.crystal, name) then
+    table.insert(by_filetype.crystal, name)
   end
+end
 
-  lint.linters.ameba = require("crystal-nvim.linters.ameba")
-  lint.linters_by_ft.crystal = lint.linters_by_ft.crystal or {}
-  append_unique(lint.linters_by_ft.crystal, "ameba")
+local function configure_linting()
+  local lint = optional("lint", "linting", "nvim-lint")
+  if lint then
+    lint.linters.ameba = require("crystal-nvim.linters.ameba")
+    add_for_crystal(lint.linters_by_ft, "ameba")
+  end
 end
 
 local function configure_formatting()
-  local ok, conform = pcall(require, "conform")
-  if not ok then
-    notify_missing_dependency("formatting", "conform.nvim")
-    return
+  local conform = optional("conform", "formatting", "conform.nvim")
+  if conform then
+    conform.formatters_by_ft = conform.formatters_by_ft or {}
+    add_for_crystal(conform.formatters_by_ft, "crystal")
   end
+end
 
-  conform.formatters_by_ft = conform.formatters_by_ft or {}
-  conform.formatters_by_ft.crystal = conform.formatters_by_ft.crystal or {}
-  append_unique(conform.formatters_by_ft.crystal, "crystal")
+local function check(ok, message)
+  if not ok then
+    error("crystal.nvim: " .. message)
+  end
+end
+
+local function validate_mappings(mappings)
+  check(type(mappings) == "table", "definitions.mappings must be a table")
+  for name, lhs in pairs(mappings) do
+    check(name == "definition" or name == "implementation", "unknown definitions mapping '" .. name .. "'")
+    check(type(lhs) == "string" or lhs == false, "definitions.mappings." .. name .. " must be a string or false")
+  end
+end
+
+local function validate_definitions(definitions)
+  for name, value in pairs(definitions) do
+    if name == "mappings" then
+      validate_mappings(value)
+    else
+      check(name == "stdlib", "unknown definitions option '" .. name .. "'")
+      check(type(value) == "boolean", "definitions." .. name .. " must be a boolean")
+    end
+  end
 end
 
 local function validate_options(options)
   for name, value in pairs(options) do
-    if defaults[name] == nil then
-      error("crystal.nvim: unknown option '" .. name .. "'")
-    end
+    check(defaults[name] ~= nil, "unknown option '" .. name .. "'")
     if name == "definitions" and type(value) == "table" then
-      for option, enabled in pairs(value) do
-        if option ~= "stdlib" and option ~= "mappings" then
-          error("crystal.nvim: unknown definitions option '" .. option .. "'")
-        end
-        if option == "mappings" then
-          if type(enabled) ~= "table" then
-            error("crystal.nvim: definitions.mappings must be a table")
-          end
-          for mapping, lhs in pairs(enabled) do
-            if mapping ~= "definition" and mapping ~= "implementation" then
-              error("crystal.nvim: unknown definitions mapping '" .. mapping .. "'")
-            end
-            if type(lhs) ~= "string" and lhs ~= false then
-              error("crystal.nvim: definitions.mappings." .. mapping .. " must be a string or false")
-            end
-          end
-        elseif type(enabled) ~= "boolean" then
-          error("crystal.nvim: definitions." .. option .. " must be a boolean")
-        end
-      end
-    elseif type(value) ~= "boolean" then
-      error("crystal.nvim: option '" .. name .. "' must be a boolean")
+      validate_definitions(value)
+    else
+      check(type(value) == "boolean", "option '" .. name .. "' must be a boolean")
     end
   end
 end

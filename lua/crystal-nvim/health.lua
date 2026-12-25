@@ -25,10 +25,9 @@ function M.check()
 
   if pcall(vim.treesitter.language.inspect, "crystal") then
     health.ok("Crystal Tree-sitter parser available")
-  elseif pcall(require, "nvim-treesitter.parsers") then
-    health.warn("Crystal Tree-sitter parser unavailable", { "Run `:TSInstall crystal`." })
   else
-    health.warn("Crystal Tree-sitter parser unavailable", { "Install nvim-treesitter, then run `:TSInstall crystal`." })
+    local install = pcall(require, "nvim-treesitter.parsers") and "Run" or "Install nvim-treesitter, then run"
+    health.warn("Crystal Tree-sitter parser unavailable", { install .. " `:TSInstall crystal`." })
   end
 
   check_dependency(health, "lint", "linting")

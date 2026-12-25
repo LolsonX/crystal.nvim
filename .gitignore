@@ -1,0 +1,5 @@
+.tokensave/
+.DS_Store
+*.tmp
+/tmp/
+.claude/worktrees/

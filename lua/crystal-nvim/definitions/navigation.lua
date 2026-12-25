@@ -1,0 +1,118 @@
+local M = {}
+local paths = require("crystal-nvim.definitions.paths")
+local stdlib = require("crystal-nvim.definitions.stdlib")
+local group_ranks = { project = 1, shard = 2, stdlib = 3 }
+local defaults = { definition = "gd", implementation = "gD" }
+local keys = vim.deepcopy(defaults)
+local managed = {}
+
+local function jump_to(target)
+  local window = vim.api.nvim_get_current_win()
+  local origin = vim.api.nvim_get_current_buf()
+  local cursor = vim.api.nvim_win_get_cursor(window)
+  vim.cmd("normal! m'")
+  if paths.resolve(vim.api.nvim_buf_get_name(origin)) ~= paths.resolve(target.path) then
+    local ok, err = pcall(vim.cmd.edit, vim.fn.fnameescape(target.path))
+    if not ok then
+      vim.notify("crystal.nvim: could not open definition: " .. err, vim.log.levels.WARN)
+      return false
+    end
+  end
+  local row = math.max(1, math.min(target.row + 1, vim.api.nvim_buf_line_count(0)))
+  local line = vim.api.nvim_buf_get_lines(0, row - 1, row, false)[1] or ""
+  local col = math.max(0, math.min(target.col or 0, #line - 1))
+  vim.api.nvim_win_set_cursor(0, { row, col })
+  vim.fn.settagstack(window, {
+    items = { { tagname = target.name or "", from = { origin, cursor[1], cursor[2] + 1, 0 } } },
+  }, "t")
+  return true
+end
+
+local function location(path, project_root)
+  local absolute = vim.fn.fnamemodify(path, ":p")
+  local stdlib_path = stdlib.relative(absolute)
+  if stdlib_path then
+    return "stdlib", stdlib_path
+  end
+  local shard_path = paths.relative(absolute, project_root .. "/lib")
+  if shard_path then
+    return "shard", shard_path
+  end
+  return "project", vim.fn.fnamemodify(absolute, ":.")
+end
+
+function M.go(bufnr, targets, kind)
+  if #targets == 0 then
+    vim.notify("crystal.nvim: " .. kind .. " not found", vim.log.levels.INFO)
+    return false
+  end
+  if #targets == 1 then
+    return jump_to(targets[1])
+  end
+
+  local project_root = paths.root(vim.api.nvim_buf_get_name(bufnr))
+  local function rank(target)
+    return group_ranks[(location(target.path, project_root))]
+  end
+  table.sort(targets, function(first, second)
+    if rank(first) ~= rank(second) then
+      return rank(first) < rank(second)
+    end
+    return first.path < second.path
+  end)
+  vim.ui.select(targets, {
+    prompt = "Select Crystal " .. kind,
+    format_item = function(target)
+      local group, display = location(target.path, project_root)
+      local owner = target.owner and target.owner .. "::" or ""
+      local visibility = target.visibility and " [" .. target.visibility:sub(1, 3) .. "]" or ""
+      return string.format("[%s]%s %s %s%s  %s:%d", group, visibility, target.kind, owner, target.name, display, target.row + 1)
+    end,
+  }, function(target)
+    if target then
+      jump_to(target)
+    end
+  end)
+  return true
+end
+
+function M.configure(mappings)
+  for name, default in pairs(defaults) do
+    keys[name] = mappings[name] ~= false and (mappings[name] or default) or nil
+  end
+end
+
+local function buffer_mappings(bufnr)
+  local mappings = {}
+  for _, mapping in ipairs(vim.api.nvim_buf_get_keymap(bufnr, "n")) do
+    mappings[mapping.lhs] = mapping
+  end
+  return mappings
+end
+
+function M.attach(bufnr, handlers)
+  local existing = buffer_mappings(bufnr)
+  for lhs, callback in pairs(managed[bufnr] or {}) do
+    if existing[lhs] and rawequal(existing[lhs].callback, callback) then
+      pcall(vim.keymap.del, "n", lhs, { buffer = bufnr })
+    end
+  end
+  managed[bufnr] = {}
+  existing = buffer_mappings(bufnr)
+  for _, name in ipairs({ "definition", "implementation" }) do
+    local lhs = keys[name]
+    if lhs and not existing[lhs] then
+      local callback = function()
+        handlers[name](bufnr)
+      end
+      vim.keymap.set("n", lhs, callback, { buffer = bufnr, desc = "Crystal " .. name })
+      managed[bufnr][lhs] = callback
+    end
+  end
+end
+
+function M.detach(bufnr)
+  managed[bufnr] = nil
+end
+
+return M
