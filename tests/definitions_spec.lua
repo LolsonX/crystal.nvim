@@ -10,6 +10,12 @@ package.path = table.concat({
 
 local definitions = require("crystal-nvim.definitions")
 
+local function temp_dir()
+  local path = vim.fn.tempname()
+  vim.fn.mkdir(path, "p")
+  return vim.uv.fs_realpath(path)
+end
+
 local function write(path, lines)
   vim.fn.mkdir(vim.fn.fnamemodify(path, ":h"), "p")
   vim.fn.writefile(lines, path)
@@ -20,7 +26,7 @@ describe("Crystal definitions", function()
   local buffer
 
   before_each(function()
-    root = vim.fn.tempname()
+    root = temp_dir()
     vim.g.crystal_nvim_cache_dir = root .. "/cache"
     write(root .. "/shard.yml", { "name: definitions-spec" })
     write(root .. "/src/types.cr", {
@@ -93,6 +99,52 @@ describe("Crystal definitions", function()
     vim.fn.mkdir(root .. "/.git", "p")
 
     assert.equals(root, definitions.root(root .. "/src/file.cr"))
+  end)
+
+  it("resolves a project reached through a symlinked directory", function()
+    local parent = temp_dir()
+    local link = parent .. "/project"
+    vim.uv.fs_symlink(root, link)
+    write(root .. "/stdlib/string.cr", {
+      "class String",
+      "  def initialize",
+      "  end",
+      "",
+      "  def upcase",
+      "  end",
+      "end",
+    })
+    vim.api.nvim_buf_set_name(buffer, link .. "/src/app.cr")
+    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, {
+      "module App",
+      "  value = Widget.new",
+      "  text = String.new",
+      "  text.upcase",
+      "end",
+    })
+    definitions.clear_cache()
+    definitions.setup({ paths = { link .. "/stdlib" } })
+
+    local ok, err = pcall(function()
+      assert.equals(root, definitions.root(link .. "/src/app.cr"))
+      vim.api.nvim_win_set_cursor(0, { 2, 10 })
+      local widget = definitions.candidates(buffer)
+      assert.equals(1, #widget)
+      assert.equals(root .. "/src/types.cr", widget[1].path)
+      vim.api.nvim_win_set_cursor(0, { 3, 17 })
+      local initialize = definitions.candidates(buffer)
+      assert.equals(1, #initialize)
+      assert.equals(root .. "/stdlib/string.cr", initialize[1].path)
+      vim.api.nvim_win_set_cursor(0, { 4, 8 })
+      local upcase = definitions.candidates(buffer)
+      assert.equals(1, #upcase)
+      assert.equals(root .. "/stdlib/string.cr", upcase[1].path)
+    end)
+    definitions.setup()
+    vim.fn.delete(parent, "rf")
+    if not ok then
+      error(err)
+    end
   end)
 
   it("maps gd only for Crystal buffers", function()
@@ -258,6 +310,123 @@ describe("Crystal definitions", function()
     local target = definitions.find(buffer)
 
     assert.equals(root .. "/lib/example/src/client.cr", target.path)
+  end)
+
+  it("follows a bare require to a declared shard entry point", function()
+    write(root .. "/shard.yml", {
+      "name: definitions-spec",
+      "dependencies:",
+      "  kemal:",
+      "    github: kemalcr/kemal",
+      "  tiny:",
+      "    github: example/tiny",
+    })
+    write(root .. "/lib/kemal/src/kemal.cr", {
+      "module Kemal",
+      "  class Server",
+      "  end",
+      "end",
+    })
+    write(root .. "/lib/tiny/tiny.cr", {
+      "module Tiny",
+      "  class Server",
+      "  end",
+      "end",
+    })
+    write(root .. "/src/unrequired.cr", {
+      "module Kemal",
+      "  class Server",
+      "  end",
+      "end",
+    })
+    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, {
+      "require \"kemal\"",
+      "require \"tiny\"",
+      "Kemal::Server.new",
+      "Tiny::Server.new",
+    })
+
+    assert.same({}, definitions.require_diagnostics(buffer))
+    vim.api.nvim_win_set_cursor(0, { 3, 9 })
+    assert.equals(root .. "/lib/kemal/src/kemal.cr", definitions.find(buffer).path)
+    vim.api.nvim_win_set_cursor(0, { 4, 8 })
+    assert.equals(root .. "/lib/tiny/tiny.cr", definitions.find(buffer).path)
+  end)
+
+  it("reports a bare require of a declared shard without source", function()
+    write(root .. "/shard.yml", {
+      "name: definitions-spec",
+      "dependencies:",
+      "  kemal:",
+      "    github: kemalcr/kemal",
+    })
+    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, { "require \"kemal\"" })
+
+    local diagnostics = definitions.require_diagnostics(buffer)
+
+    assert.equals(1, #diagnostics)
+    assert.equals("missing shard source", diagnostics[1].reason)
+  end)
+
+  it("expands wildcard requires", function()
+    write(root .. "/src/models/a.cr", { "module Models", "  class A", "  end", "end" })
+    write(root .. "/src/models/b.cr", { "module Models", "  class B", "  end", "end" })
+    write(root .. "/src/models/deep/c.cr", { "module Models", "  class C", "  end", "end" })
+    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, {
+      "require \"./models/*\"",
+      "Models::A.new",
+      "Models::B.new",
+      "Models::C.new",
+    })
+
+    assert.same({}, definitions.require_diagnostics(buffer))
+    vim.api.nvim_win_set_cursor(0, { 2, 8 })
+    assert.equals(root .. "/src/models/a.cr", definitions.find(buffer).path)
+    vim.api.nvim_win_set_cursor(0, { 3, 8 })
+    assert.equals(root .. "/src/models/b.cr", definitions.find(buffer).path)
+    vim.api.nvim_win_set_cursor(0, { 4, 8 })
+    assert.is_nil(definitions.find(buffer))
+
+    vim.api.nvim_buf_set_lines(buffer, 0, 1, false, { "require \"./models/**\"" })
+    assert.same({}, definitions.require_diagnostics(buffer))
+    vim.api.nvim_win_set_cursor(0, { 4, 8 })
+    assert.equals(root .. "/src/models/deep/c.cr", definitions.find(buffer).path)
+  end)
+
+  it("reports a wildcard require of a missing directory", function()
+    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, {
+      "require \"./missing/*\"",
+      "require \"./missing/**\"",
+    })
+
+    local diagnostics = definitions.require_diagnostics(buffer)
+
+    assert.equals(2, #diagnostics)
+    assert.equals("missing relative directory", diagnostics[1].reason)
+    assert.equals("missing relative directory", diagnostics[2].reason)
+  end)
+
+  it("falls back to a same-named file inside a required directory", function()
+    write(root .. "/shard.yml", {
+      "name: definitions-spec",
+      "dependencies:",
+      "  example:",
+      "    github: example/example",
+    })
+    write(root .. "/src/feature/feature.cr", { "module Feature", "  class Item", "  end", "end" })
+    write(root .. "/lib/example/src/client/client.cr", { "module Example", "  class Client", "  end", "end" })
+    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, {
+      "require \"./feature\"",
+      "require \"example/client\"",
+      "Feature::Item.new",
+      "Example::Client.new",
+    })
+
+    assert.same({}, definitions.require_diagnostics(buffer))
+    vim.api.nvim_win_set_cursor(0, { 3, 10 })
+    assert.equals(root .. "/src/feature/feature.cr", definitions.find(buffer).path)
+    vim.api.nvim_win_set_cursor(0, { 4, 10 })
+    assert.equals(root .. "/lib/example/src/client/client.cr", definitions.find(buffer).path)
   end)
 
   it("follows requires declared by a shard dependency", function()
@@ -429,7 +598,8 @@ describe("Crystal definitions", function()
   it("does not report a bare standard library require", function()
     local stdlib = root .. "/stdlib"
     write(stdlib .. "/json.cr", { "module JSON", "end" })
-    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, { 'require "json"' })
+    write(stdlib .. "/http/server.cr", { "module HTTP", "end" })
+    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, { 'require "json"', 'require "http/server"' })
     definitions.setup({ paths = { stdlib } })
 
     assert.same({}, definitions.require_diagnostics(buffer))
@@ -1172,11 +1342,50 @@ describe("Crystal definitions", function()
       "  end",
       "end",
     })
+    vim.wait(1100)
+
+    assert.is_nil(definitions.find(buffer))
+  end)
+
+  it("throttles project change checks between lookups", function()
+    definitions.clear_cache()
+    vim.api.nvim_win_set_cursor(0, { 2, 12 })
+    assert.equals("Widget", definitions.find(buffer).name)
+    assert.equals("Widget", definitions.find(buffer).name)
+    local original_scandir = vim.uv.fs_scandir
+    local scans = 0
+    vim.uv.fs_scandir = function(...)
+      scans = scans + 1
+      return original_scandir(...)
+    end
+    local ok, err = pcall(function()
+      for _ = 1, 5 do
+        assert.equals("Widget", definitions.find(buffer).name)
+      end
+      assert.equals(0, scans)
+    end)
+    vim.uv.fs_scandir = original_scandir
+    if not ok then
+      error(err)
+    end
+  end)
+
+  it("skips dot directories when indexing a project", function()
+    write(root .. "/.hidden/hidden.cr", {
+      "module App",
+      "  class Hidden",
+      "  end",
+      "end",
+    })
+    definitions.clear_cache()
+    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, { "App::Hidden" })
+    vim.api.nvim_win_set_cursor(0, { 1, 6 })
 
     assert.is_nil(definitions.find(buffer))
   end)
 
   it("indexes Crystal files added after the project cache is created", function()
+    definitions.setup()
     definitions.clear_cache()
     vim.api.nvim_win_set_cursor(0, { 2, 12 })
     assert.equals("Widget", definitions.find(buffer).name)
@@ -1187,6 +1396,7 @@ describe("Crystal definitions", function()
       "  end",
       "end",
     })
+    vim.api.nvim_exec_autocmds("BufWritePost", { pattern = root .. "/src/later.cr" })
     vim.api.nvim_buf_set_lines(buffer, 0, -1, false, { "App::Later" })
     vim.api.nvim_win_set_cursor(0, { 1, 6 })
 
@@ -1285,7 +1495,7 @@ describe("Crystal definitions", function()
   end)
 
   it("resolves aliases from the standard library", function()
-    local stdlib = vim.fn.tempname()
+    local stdlib = temp_dir()
     write(stdlib .. "/prelude.cr", {
       "lib LibC",
       "  alias SizeT = ULong",
@@ -1324,7 +1534,7 @@ describe("Crystal definitions", function()
   end)
 
   it("discovers standard library roots from CRYSTAL_PATH", function()
-    local stdlib = vim.fn.tempname()
+    local stdlib = temp_dir()
     write(stdlib .. "/prelude.cr", { "class String", "end" })
     write(stdlib .. "/json.cr", { "module JSON", "end" })
     vim.api.nvim_buf_set_lines(buffer, 0, -1, false, { "String" })
