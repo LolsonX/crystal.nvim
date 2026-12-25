@@ -3,3 +3,4 @@
 *.tmp
 /tmp/
 .claude/worktrees/
+.tests/
