@@ -31,6 +31,15 @@ for iteration = 1, iterations do
 end
 local total = elapsed(start)
 
-print(string.format("cold prewarm %.2fms; %d warmed prewarms across %d files: %.2fms total, %.2fms each", cold, iterations, #files, total, total / iterations))
+print(
+  string.format(
+    "cold prewarm %.2fms; %d warmed prewarms across %d files: %.2fms total, %.2fms each",
+    cold,
+    iterations,
+    #files,
+    total,
+    total / iterations
+  )
+)
 vim.api.nvim_buf_delete(buffer, { force = true })
 vim.cmd.qa()
