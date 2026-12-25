@@ -56,7 +56,7 @@ local function check_mapping(health, navigation, name, lhs)
   local mapping = vim.fn.maparg(lhs, "n", false, true)
   if mapping.buffer ~= 1 then
     health.warn(label .. " unavailable", { "Call `require(\"crystal-nvim\").setup()` after opening Neovim." })
-  elseif navigation.manages(vim.api.nvim_get_current_buf(), lhs, mapping.callback) then
+  elseif mapping.rhs == navigation.plugs[name] or navigation.manages(vim.api.nvim_get_current_buf(), lhs, mapping.callback) then
     health.ok(label .. " available")
   else
     health.warn(label .. " owned by " .. mapping_owner(mapping), {

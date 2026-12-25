@@ -5,6 +5,9 @@ local group_ranks = { project = 1, shard = 2, stdlib = 3 }
 local defaults = { definition = "gd", implementation = "gD" }
 local keys = vim.deepcopy(defaults)
 local managed = {}
+local handlers = {}
+
+M.plugs = { definition = "<Plug>(crystal-definition)", implementation = "<Plug>(crystal-implementation)" }
 
 local function jump_to(target)
   local window = vim.api.nvim_get_current_win()
@@ -106,7 +109,14 @@ local function report_skipped(name, lhs)
   )
 end
 
-function M.attach(bufnr, handlers)
+function M.define(callbacks)
+  handlers = callbacks
+  for name, plug in pairs(M.plugs) do
+    vim.keymap.set("n", plug, callbacks[name], { desc = "Crystal " .. name })
+  end
+end
+
+function M.attach(bufnr)
   local existing = buffer_mappings(bufnr)
   for lhs, callback in pairs(managed[bufnr] or {}) do
     if existing[lhs] and rawequal(existing[lhs].callback, callback) then
@@ -118,13 +128,12 @@ function M.attach(bufnr, handlers)
   for _, name in ipairs({ "definition", "implementation" }) do
     local lhs = keys[name]
     if lhs and existing[lhs] then
-      report_skipped(name, lhs)
-    elseif lhs then
-      local callback = function()
-        handlers[name](bufnr)
+      if existing[lhs].rhs ~= M.plugs[name] then
+        report_skipped(name, lhs)
       end
-      vim.keymap.set("n", lhs, callback, { buffer = bufnr, desc = "Crystal " .. name })
-      managed[bufnr][lhs] = callback
+    elseif lhs then
+      vim.keymap.set("n", lhs, handlers[name], { buffer = bufnr, desc = "Crystal " .. name })
+      managed[bufnr][lhs] = handlers[name]
     end
   end
 end

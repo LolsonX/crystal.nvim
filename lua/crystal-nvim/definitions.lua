@@ -44,14 +44,7 @@ function M.clear_disk_cache()
 end
 
 local function attach(bufnr)
-  navigation.attach(bufnr, {
-    definition = function(target)
-      M.jump(target)
-    end,
-    implementation = function(target)
-      M.jump_implementation(target)
-    end,
-  })
+  navigation.attach(bufnr)
   M.prewarm(bufnr)
 end
 
@@ -59,6 +52,14 @@ function M.setup(options)
   options = options or {}
   stdlib.configure(options)
   navigation.configure(options.mappings or {})
+  navigation.define({
+    definition = function()
+      M.jump()
+    end,
+    implementation = function()
+      M.jump_implementation()
+    end,
+  })
   vim.api.nvim_create_user_command("CrystalDefinitionsClearCache", function()
     M.clear_disk_cache()
     vim.notify("crystal.nvim: definition caches cleared", vim.log.levels.INFO)

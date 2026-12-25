@@ -63,6 +63,32 @@ describe("Crystal definition navigation", function()
     }, notifications)
   end)
 
+  it("defines Plug mappings shared by the buffer mappings", function()
+    definitions.setup()
+
+    local plug = vim.fn.maparg("<Plug>(crystal-definition)", "n", false, true)
+    assert.equals("Crystal definition", plug.desc)
+    assert.is_true(rawequal(plug.callback, vim.fn.maparg("gd", "n", false, true).callback))
+    assert.equals("Crystal implementation", vim.fn.maparg("<Plug>(crystal-implementation)", "n", false, true).desc)
+  end)
+
+  it("jumps through a user mapping to the Plug mapping", function()
+    local notify_once = vim.notify_once
+    local notified = false
+    vim.notify_once = function()
+      notified = true
+    end
+    vim.keymap.set("n", "gd", "<Plug>(crystal-definition)", { buffer = buffer, remap = true })
+    definitions.setup()
+    vim.notify_once = notify_once
+    vim.api.nvim_win_set_cursor(0, { 3, 10 })
+
+    vim.api.nvim_feedkeys("gd", "x", false)
+
+    assert.is_false(notified)
+    assert.equals(root .. "/src/types.cr", vim.api.nvim_buf_get_name(0))
+  end)
+
   it("preserves a noncurrent Crystal buffer's gd mapping", function()
     local other = vim.api.nvim_create_buf(true, false)
     vim.api.nvim_buf_set_name(other, root .. "/src/other-buffer.cr")
