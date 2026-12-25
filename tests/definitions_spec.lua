@@ -1021,6 +1021,84 @@ describe("Crystal definitions", function()
     assert.equals(1, count.row)
   end)
 
+  it("indexes parameter columns after the method name", function()
+    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, {
+      "class Local",
+      "  def name(name)",
+      "    name",
+      "  end",
+      "end",
+    })
+
+    vim.api.nvim_win_set_cursor(0, { 3, 5 })
+    local parameter = definitions.find(buffer)
+    assert.equals("parameter", parameter.kind)
+    assert.equals(1, parameter.row)
+    assert.equals(11, parameter.col)
+  end)
+
+  it("indexes external, splat, double splat, and block parameters", function()
+    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, {
+      "class Local",
+      "  def render(external internal : String, *args, **opts, &block : String -> Nil)",
+      "    internal",
+      "    args",
+      "    opts",
+      "    block",
+      "    external",
+      "  end",
+      "end",
+    })
+    local expected = {
+      { 3, "internal", 22 },
+      { 4, "args", 42 },
+      { 5, "opts", 50 },
+      { 6, "block", 57 },
+    }
+
+    for _, case in ipairs(expected) do
+      vim.api.nvim_win_set_cursor(0, { case[1], 5 })
+      local parameter = definitions.find(buffer)
+      assert.equals(case[2], parameter.name)
+      assert.equals("parameter", parameter.kind)
+      assert.equals(1, parameter.row)
+      assert.equals(case[3], parameter.col)
+    end
+    vim.api.nvim_win_set_cursor(0, { 7, 5 })
+    local external = definitions.find(buffer)
+    assert.is_true(external == nil or external.kind ~= "parameter")
+  end)
+
+  it("indexes multi-line parameter lists", function()
+    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, {
+      "class Local",
+      "  def render(",
+      "    value : Hash(String, Int32),",
+      "    label = \"a, (b)\",",
+      "    count = 1",
+      "  )",
+      "    value",
+      "    label",
+      "    count",
+      "  end",
+      "end",
+    })
+    local expected = {
+      { 7, "value", 2 },
+      { 8, "label", 3 },
+      { 9, "count", 4 },
+    }
+
+    for _, case in ipairs(expected) do
+      vim.api.nvim_win_set_cursor(0, { case[1], 5 })
+      local parameter = definitions.find(buffer)
+      assert.equals(case[2], parameter.name)
+      assert.equals("parameter", parameter.kind)
+      assert.equals(case[3], parameter.row)
+      assert.equals(4, parameter.col)
+    end
+  end)
+
   it("refuses an instance receiver that needs type inference", function()
     vim.api.nvim_buf_set_lines(buffer, 0, -1, false, {
       "class Local",

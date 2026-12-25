@@ -166,33 +166,122 @@ local function add_symbol(index, node, source, path, kind, owner, routine, visib
   return symbol
 end
 
+local function parameter_list_start(header, method)
+  local _, keyword_end = header:find("def%s+", method.col + 1)
+  if not keyword_end then
+    return nil
+  end
+  local search = keyword_end + 1
+  while true do
+    local name_start, name_end = header:find(method.name, search, true)
+    if not name_start then
+      break
+    end
+    local paren = header:match("^[?!]?%s*()%(", name_end + 1)
+    if paren then
+      return paren
+    end
+    search = name_start + 1
+  end
+  return header:find("(", keyword_end + 1, true)
+end
+
+local function parameter_segments(lines, row, paren)
+  local segments = {}
+  local current
+  local depth = 0
+  local quote
+  local escaped = false
+  local closing = { [")"] = true, ["]"] = true, ["}"] = true }
+  local opening = { ["("] = true, ["["] = true, ["{"] = true }
+  for line_row = row, #lines - 1 do
+    local line = lines[line_row + 1]
+    local first = line_row == row and paren or 1
+    for position = first, #line do
+      local char = line:sub(position, position)
+      local separator = false
+      if quote then
+        if escaped then
+          escaped = false
+        elseif char == "\\" then
+          escaped = true
+        elseif char == quote then
+          quote = nil
+        end
+      elseif char == "\"" or char == "'" then
+        quote = char
+      elseif char == "#" then
+        break
+      elseif opening[char] then
+        depth = depth + 1
+        if depth == 1 then
+          current = { text = "", positions = {} }
+          separator = true
+        end
+      elseif closing[char] then
+        depth = depth - 1
+        if depth == 0 then
+          table.insert(segments, current)
+          return segments
+        end
+      elseif char == "," and depth == 1 then
+        table.insert(segments, current)
+        current = { text = "", positions = {} }
+        separator = true
+      end
+      if current and not separator then
+        current.text = current.text .. char
+        table.insert(current.positions, { line_row, position - 1 })
+      end
+    end
+    if current then
+      current.text = current.text .. " "
+      table.insert(current.positions, { line_row, #line })
+    end
+  end
+  return {}
+end
+
+local function parameter_name(text)
+  local _, prefix_end = text:find("^%s*[*&]*%s*")
+  local name_start, name_end = text:find("^[a-z_][%w_]*", prefix_end + 1)
+  if not name_start then
+    return nil
+  end
+  local internal_start, internal_end = text:find("^%s+[a-z_][%w_]*", name_end + 1)
+  if internal_start then
+    name_start = text:find("[a-z_]", internal_start)
+    name_end = internal_end
+  end
+  return text:sub(name_start, name_end), name_start
+end
+
 local function add_parameters(index, method, lines)
   local header = lines[method.row + 1] or ""
-  local parameters = header:match("%b()")
-  if not parameters then
+  local paren = parameter_list_start(header, method)
+  if not paren then
     return
   end
 
-  local offset = 1
-  for parameter in parameters:sub(2, -2):gmatch("[^,]+") do
-    local name = parameter:match("^%s*[*&]*%s*([a-z_][%w_]*)")
+  for _, segment in ipairs(parameter_segments(lines, method.row, paren)) do
+    local name, start = parameter_name(segment.text)
     if name then
-      local start = header:find(name, offset, true)
+      local position = segment.positions[start]
+      local row, col = position[1], position[2]
       local symbol = {
         name = name,
         full_name = method.full_name .. "." .. name,
         kind = "parameter",
         owner = method.full_name,
         path = method.path,
-        row = method.row,
-        col = start and start - 1 or method.col,
-        end_row = method.row,
-        end_col = start and start - 1 + #name or method.col + #name,
+        row = row,
+        col = col,
+        end_row = row,
+        end_col = col + #name,
         routine = method,
-        preview = vim.trim(header),
+        preview = vim.trim(lines[row + 1] or header),
       }
       add_to_index(index, symbol, false)
-      offset = start and start + #name or offset
     end
   end
 end
