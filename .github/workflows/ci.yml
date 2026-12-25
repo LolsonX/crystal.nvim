@@ -67,7 +67,6 @@ jobs:
 
   lint:
     runs-on: ubuntu-latest
-    continue-on-error: true
     env:
       SELENE_VERSION: 0.33.0
     steps:
