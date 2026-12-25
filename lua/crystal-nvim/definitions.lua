@@ -598,7 +598,7 @@ local function start_indexing(root, cache)
     table.sort(cache.paths)
     cache.loading = nil
     cache.initialized = true
-    cache.checked_at = vim.uv.now()
+    cache.checked_at = nil
     if state.changed then
       cache.index = nil
       persist_project(root, cache)
@@ -654,7 +654,12 @@ local function cached_project(root)
   project_cache[root] = cache
   cache_clock = cache_clock + 1
   cache.last_used = cache_clock
-  if not cache.validation_scheduled and (cache.needs_validation or not cache.initialized or (not cache.loading and cache_has_changes(root, cache))) then
+  local now = vim.uv.now()
+  local stale = not cache.loading and (not cache.checked_at or now - cache.checked_at >= 1000)
+  if stale and cache.initialized and not cache.needs_validation then
+    cache.checked_at = now
+  end
+  if not cache.validation_scheduled and (cache.needs_validation or not cache.initialized or (stale and cache_has_changes(root, cache))) then
     local delay = cache.needs_validation and 250 or 0
     cache.needs_validation = nil
     cache.validation_scheduled = true
@@ -1377,6 +1382,18 @@ function M.clear_disk_cache()
   end
 end
 
+local function invalidate_on_write(group)
+  vim.api.nvim_create_autocmd("BufWritePost", {
+    group = group,
+    pattern = "*.cr",
+    callback = function()
+      for _, cache in pairs(project_cache) do
+        cache.checked_at = nil
+      end
+    end,
+  })
+end
+
 local function one(items)
   return items and #items == 1 and items[1] or nil
 end
@@ -1854,6 +1871,7 @@ function M.setup(options)
     vim.notify("crystal.nvim: unresolved requires\n" .. table.concat(lines, "\n"), vim.log.levels.WARN)
   end, { desc = "Show unresolved Crystal requires", force = true })
   local group = vim.api.nvim_create_augroup("CrystalNvimDefinitions", { clear = true })
+  invalidate_on_write(group)
   vim.api.nvim_create_autocmd("FileType", {
     group = group,
     pattern = "crystal",

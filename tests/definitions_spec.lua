@@ -1342,8 +1342,32 @@ describe("Crystal definitions", function()
       "  end",
       "end",
     })
+    vim.wait(1100)
 
     assert.is_nil(definitions.find(buffer))
+  end)
+
+  it("throttles project change checks between lookups", function()
+    definitions.clear_cache()
+    vim.api.nvim_win_set_cursor(0, { 2, 12 })
+    assert.equals("Widget", definitions.find(buffer).name)
+    assert.equals("Widget", definitions.find(buffer).name)
+    local original_scandir = vim.uv.fs_scandir
+    local scans = 0
+    vim.uv.fs_scandir = function(...)
+      scans = scans + 1
+      return original_scandir(...)
+    end
+    local ok, err = pcall(function()
+      for _ = 1, 5 do
+        assert.equals("Widget", definitions.find(buffer).name)
+      end
+      assert.equals(0, scans)
+    end)
+    vim.uv.fs_scandir = original_scandir
+    if not ok then
+      error(err)
+    end
   end)
 
   it("skips dot directories when indexing a project", function()
@@ -1361,6 +1385,7 @@ describe("Crystal definitions", function()
   end)
 
   it("indexes Crystal files added after the project cache is created", function()
+    definitions.setup()
     definitions.clear_cache()
     vim.api.nvim_win_set_cursor(0, { 2, 12 })
     assert.equals("Widget", definitions.find(buffer).name)
@@ -1371,6 +1396,7 @@ describe("Crystal definitions", function()
       "  end",
       "end",
     })
+    vim.api.nvim_exec_autocmds("BufWritePost", { pattern = root .. "/src/later.cr" })
     vim.api.nvim_buf_set_lines(buffer, 0, -1, false, { "App::Later" })
     vim.api.nvim_win_set_cursor(0, { 1, 6 })
 
