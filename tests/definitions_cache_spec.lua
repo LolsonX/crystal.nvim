@@ -125,6 +125,20 @@ describe("Crystal definition cache", function()
     assert.equals(root .. "/cache", require("crystal-nvim.definitions.cache").directory())
   end)
 
+  it("knows when a project index is still building", function()
+    local cache = require("crystal-nvim.definitions.cache")
+    definitions.clear_cache()
+
+    definitions.prewarm(buffer)
+    local building = cache.indexing(root)
+    vim.wait(1000, function()
+      return not cache.indexing(root)
+    end)
+
+    assert.is_true(building)
+    assert.is_false(cache.indexing(root))
+  end)
+
   it("clears persisted definition caches with a command", function()
     local cache_file = vim.g.crystal_nvim_cache_dir .. "/" .. string.rep("a", 64) .. ".mpack"
     write(cache_file, { "cache" })

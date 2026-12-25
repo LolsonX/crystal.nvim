@@ -197,7 +197,7 @@ describe("Crystal definition navigation", function()
     implementation()
     vim.ui.select = original_select
     vim.notify = original_notify
-    assert.equals("crystal.nvim: implementation not found", notified)
+    assert.equals("crystal.nvim: no implementation found for missing", notified)
     assert.same({ 14, 7 }, vim.api.nvim_win_get_cursor(0))
   end)
 
@@ -228,6 +228,77 @@ describe("Crystal definition navigation", function()
     assert.equals(root .. "/src/other.cr", vim.api.nvim_buf_get_name(0))
     assert.equals(0, systemlist_calls)
     vim.fn.systemlist = original_systemlist
+  end)
+
+  describe("when nothing is found", function()
+    local original_notify
+    local notifications
+
+    before_each(function()
+      original_notify = vim.notify
+      notifications = {}
+      vim.notify = function(message, level)
+        table.insert(notifications, { message, level })
+      end
+    end)
+
+    after_each(function()
+      vim.notify = original_notify
+    end)
+
+    it("names the symbol without a declaration", function()
+      vim.api.nvim_buf_set_lines(buffer, 0, -1, false, { "Missing.new" })
+      vim.api.nvim_win_set_cursor(0, { 1, 1 })
+
+      assert.is_false(definitions.jump(buffer))
+      assert.same({ { "crystal.nvim: no definition found for Missing", vim.log.levels.INFO } }, notifications)
+    end)
+
+    it("reports no symbol under the cursor", function()
+      vim.api.nvim_buf_set_lines(buffer, 0, -1, false, { "   " })
+      vim.api.nvim_win_set_cursor(0, { 1, 1 })
+
+      assert.is_false(definitions.jump(buffer))
+      assert.same({ { "crystal.nvim: no symbol under cursor", vim.log.levels.INFO } }, notifications)
+    end)
+
+    it("reports an unavailable Crystal parser", function()
+      local original_inspect = vim.treesitter.language.inspect
+      local original_parser = vim.treesitter.get_string_parser
+      vim.treesitter.language.inspect = function()
+        error("unavailable")
+      end
+      vim.treesitter.get_string_parser = vim.treesitter.language.inspect
+      vim.api.nvim_buf_set_lines(buffer, 0, -1, false, { "Missing.new" })
+      vim.api.nvim_win_set_cursor(0, { 1, 1 })
+
+      local ok, jumped = pcall(definitions.jump, buffer)
+      vim.treesitter.language.inspect = original_inspect
+      vim.treesitter.get_string_parser = original_parser
+
+      assert.is_true(ok)
+      assert.is_false(jumped)
+      assert.same({
+        { "crystal.nvim: Crystal Tree-sitter parser unavailable; run :TSInstall crystal", vim.log.levels.WARN },
+      }, notifications)
+    end)
+
+    it("reports a project index that is still building", function()
+      vim.api.nvim_buf_set_lines(buffer, 0, -1, false, { "Missing.new" })
+      vim.api.nvim_win_set_cursor(0, { 1, 1 })
+      local cache = require("crystal-nvim.definitions.cache")
+      local original_indexing = cache.indexing
+      cache.indexing = function()
+        return true
+      end
+
+      definitions.jump(buffer)
+      cache.indexing = original_indexing
+
+      assert.same({
+        { "crystal.nvim: project index is still building; try again shortly", vim.log.levels.INFO },
+      }, notifications)
+    end)
   end)
 
   it("lists project definitions before matching standard library definitions", function()

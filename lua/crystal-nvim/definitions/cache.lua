@@ -304,6 +304,11 @@ function M.prewarm(root)
   end
 end
 
+function M.indexing(root)
+  local cache = project_cache[root]
+  return cache ~= nil and (cache.loading ~= nil or cache.validation_scheduled == true)
+end
+
 function M.invalidate()
   for _, cache in pairs(project_cache) do
     cache.checked_at = nil

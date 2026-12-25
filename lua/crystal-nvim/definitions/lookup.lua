@@ -283,10 +283,10 @@ function M.candidates(bufnr)
   local index, path, row = cursor_context(bufnr)
   local targets = candidates_from(index, path, row, token)
   if not stdlib.enabled() or only_locals(targets) then
-    return targets
+    return targets, token
   end
   parser.merge(index, stdlib.index(stdlib_query(index, path, row, token)), true)
-  return candidates_from(index, path, row, token)
+  return candidates_from(index, path, row, token), token
 end
 
 local function declarations(index, name)
@@ -312,7 +312,7 @@ function M.implementations(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
   local token = vim.api.nvim_buf_get_name(bufnr) ~= "" and token_at_cursor(bufnr)
   if not token or token.name:match("^[A-Z]") then
-    return {}
+    return {}, token
   end
   local name = token.name
   local index, path, row = cursor_context(bufnr)
@@ -324,7 +324,7 @@ function M.implementations(bufnr)
     end
   end
   if not owner then
-    return {}
+    return {}, token
   end
 
   local results = {}
@@ -353,7 +353,7 @@ function M.implementations(bufnr)
     end
   end
   visit(owner)
-  return results
+  return results, token
 end
 
 return M

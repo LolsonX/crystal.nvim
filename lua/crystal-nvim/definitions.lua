@@ -20,12 +20,14 @@ end
 
 function M.jump(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
-  return navigation.go(bufnr, M.candidates(bufnr), "definition")
+  local targets, token = M.candidates(bufnr)
+  return navigation.go(bufnr, targets, "definition", token)
 end
 
 function M.jump_implementation(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
-  return navigation.go(bufnr, M.implementations(bufnr), "implementation")
+  local targets, token = M.implementations(bufnr)
+  return navigation.go(bufnr, targets, "implementation", token)
 end
 
 function M.prewarm(bufnr)

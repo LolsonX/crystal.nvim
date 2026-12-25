@@ -1,6 +1,8 @@
 local M = {}
 local paths = require("crystal-nvim.definitions.paths")
 local stdlib = require("crystal-nvim.definitions.stdlib")
+local parser = require("crystal-nvim.definitions.parser")
+local store = require("crystal-nvim.definitions.cache")
 local group_ranks = { project = 1, shard = 2, stdlib = 3 }
 local defaults = { definition = "gd", implementation = "gD" }
 local keys = vim.deepcopy(defaults)
@@ -44,9 +46,23 @@ local function location(path, project_root)
   return "project", vim.fn.fnamemodify(absolute, ":.")
 end
 
-function M.go(bufnr, targets, kind)
+local function not_found(bufnr, kind, token)
+  if not parser.available() then
+    return "Crystal Tree-sitter parser unavailable; run :TSInstall crystal", vim.log.levels.WARN
+  end
+  if not token then
+    return "no symbol under cursor", vim.log.levels.INFO
+  end
+  if store.indexing(paths.root(paths.resolve(vim.api.nvim_buf_get_name(bufnr)))) then
+    return "project index is still building; try again shortly", vim.log.levels.INFO
+  end
+  return "no " .. kind .. " found for " .. token.name, vim.log.levels.INFO
+end
+
+function M.go(bufnr, targets, kind, token)
   if #targets == 0 then
-    vim.notify("crystal.nvim: " .. kind .. " not found", vim.log.levels.INFO)
+    local message, level = not_found(bufnr, kind, token)
+    vim.notify("crystal.nvim: " .. message, level)
     return false
   end
   if #targets == 1 then
