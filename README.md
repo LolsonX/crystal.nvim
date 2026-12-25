@@ -113,7 +113,7 @@ nvim --headless -u tests/minimal_init.lua -l bench/definitions.lua
 `gd` jumps to Crystal declarations without an LSP client. It searches the project under the nearest `shard.yml` (falling back to `.git`), shards installed in `lib/`, and, unless `definitions.stdlib = false`, the installed Crystal standard library.
 
 - It indexes classes, modules, structs, enums, libs, unions, annotations, aliases, constants, methods, macros and `fun` declarations. Local variables and method arguments resolve to their nearest declaration.
-- Instance methods resolve when the receiver's type is known from `Type.new` or a generic, nilable or union type declaration. Private methods are hidden outside their owning type and protected methods outside its hierarchy; ambiguous matches show `pub`, `pro` or `pri`.
+- Instance methods resolve when the receiver's type can be inferred lexically: `Type.new`, literals, type declarations and restrictions, declared return types (`def owner : Owner`), instance variables, `getter`/`property` declarations, locals assigned from those, and chains such as `Box.new.owner.greet`. Lookups walk superclasses and included modules. Private methods are hidden outside their owning type and protected methods outside its hierarchy; ambiguous matches show `pub`, `pro` or `pri`.
 - `gD` finds an unqualified method's implementation in the enclosing class, its superclasses and included or extended modules.
 - With several matches, both open a picker that lists project results first, then shards, then the standard library.
 - Jumps are recorded in the jumplist and tag stack, so `<C-o>` and `<C-t>` return to where you started.

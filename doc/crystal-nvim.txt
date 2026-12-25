@@ -124,8 +124,12 @@ without a resolvable require falls back to the whole project.
 Indexed declarations: classes, modules, structs, enums, libs, unions,
 annotations, aliases, constants, methods, macros and `fun` declarations.
 Local variables and method arguments resolve to their nearest declaration.
-Instance methods resolve when the receiver's type is known from `Type.new`
-or a generic, nilable or union type declaration. Private methods are hidden
+Instance methods resolve when the receiver's type can be inferred lexically:
+`Type.new`, literals, type declarations and restrictions (generic, nilable
+or union), declared return types (`def owner : Owner`, `: self`), instance
+variables, `getter` and `property` declarations, locals assigned from any of
+these, and chains of them such as `Box.new.owner.greet`. Lookups walk the
+superclass and included modules. Private methods are hidden
 outside their owning type and protected methods outside its hierarchy.
 
 Several matches open |vim.ui.select()| with project results first, then
