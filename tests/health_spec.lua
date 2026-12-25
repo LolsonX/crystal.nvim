@@ -141,6 +141,19 @@ describe("Crystal health", function()
     assert.is_true(has("ok", "`gD` implementation mapping available"))
   end)
 
+  it("checks mappings in a visible Crystal buffer when health runs from another buffer", function()
+    local bufnr = open_crystal_buffer()
+    vim.keymap.set("n", "gD", function() end, { buffer = bufnr, desc = "Goto Declaration" })
+    setup()
+    vim.cmd("tabnew")
+
+    health.check()
+
+    vim.cmd("tabclose")
+    assert.is_true(has("ok", "`gd` definition mapping available"))
+    assert.is_true(has("warn", "`gD` implementation mapping owned by Goto Declaration"))
+  end)
+
   it("reports disabled mappings", function()
     setup({ definitions = { mappings = { implementation = false } } })
 
