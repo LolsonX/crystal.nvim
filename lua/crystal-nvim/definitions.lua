@@ -1365,6 +1365,7 @@ function M.prewarm(bufnr)
 end
 
 function M.clear_cache()
+  libc_target = nil
   project_cache = {}
   stdlib_cache = {}
   disk_cache = {}

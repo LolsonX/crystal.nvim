@@ -1497,6 +1497,45 @@ describe("Crystal definitions", function()
     assert.equals(stdlib .. "/prelude.cr", target.path)
   end)
 
+  it("detects the libc target again after clearing caches", function()
+    local stdlib = vim.fn.tempname()
+    write(stdlib .. "/prelude.cr", { "require \"lib_c\"" })
+    write(stdlib .. "/lib_c/first-target/c/marker.cr", {
+      "lib LibC",
+      "  alias Marker = Int32",
+      "end",
+    })
+    write(stdlib .. "/lib_c/second-target/c/marker.cr", {
+      "lib LibC",
+      "  alias Marker = Int64",
+      "end",
+    })
+    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, { "LibC::Marker" })
+    vim.api.nvim_win_set_cursor(0, { 1, 8 })
+    local platform = require("crystal-nvim.platform")
+    local original_target = platform.libc_target
+    local target_name = "first-target"
+    platform.libc_target = function()
+      return target_name
+    end
+    local ok, err = pcall(function()
+      definitions.setup({ paths = { stdlib } })
+      definitions.clear_disk_cache()
+      local first = definitions.find(buffer)
+      target_name = "second-target"
+      definitions.clear_disk_cache()
+      local second = definitions.find(buffer)
+      assert.matches("/lib_c/first%-target/c/marker%.cr$", first.path)
+      assert.matches("/lib_c/second%-target/c/marker%.cr$", second.path)
+    end)
+    platform.libc_target = original_target
+    definitions.setup()
+    vim.fn.delete(stdlib, "rf")
+    if not ok then
+      error(err)
+    end
+  end)
+
   it("discovers standard library roots from CRYSTAL_PATH", function()
     local stdlib = vim.fn.tempname()
     write(stdlib .. "/prelude.cr", { "class String", "end" })
