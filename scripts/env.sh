@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export DEPS_DIR="${DEPS_DIR:-$root/.tests}"
 case "$DEPS_DIR" in
