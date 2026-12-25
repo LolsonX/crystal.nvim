@@ -15,13 +15,8 @@ describe("crystal-nvim.setup", function()
     pcall(vim.api.nvim_del_augroup_by_name, "CrystalNvimTreesitter")
     package.loaded.lint = nil
     package.loaded.conform = nil
-    lint = {
-      linters = {},
-      linters_by_ft = {},
-    }
-    conform = {
-      formatters_by_ft = {},
-    }
+    lint = { linters = {}, linters_by_ft = {} }
+    conform = { formatters_by_ft = {} }
   end)
 
   after_each(function()
@@ -78,15 +73,7 @@ describe("crystal-nvim.setup", function()
   end)
 
   it("respects disabled integrations", function()
-    pcall(vim.api.nvim_del_augroup_by_name, "CrystalNvimTreesitter")
-    pcall(vim.api.nvim_del_augroup_by_name, "CrystalNvimDefinitions")
-
-    load_plugin(lint, conform).setup({
-      lint = false,
-      format = false,
-      treesitter = false,
-      definitions = false,
-    })
+    load_plugin(lint, conform).setup({ lint = false, format = false, treesitter = false, definitions = false })
 
     assert.is_nil(lint.linters_by_ft.crystal)
     assert.is_nil(conform.formatters_by_ft.crystal)
@@ -121,12 +108,7 @@ describe("crystal-nvim.setup", function()
   end)
 
   it("accepts standard library definitions options", function()
-    load_plugin(lint, conform).setup({
-      lint = false,
-      format = false,
-      treesitter = false,
-      definitions = { stdlib = true },
-    })
+    load_plugin(lint, conform).setup({ lint = false, format = false, treesitter = false, definitions = { stdlib = true } })
 
     assert.equals(1, #vim.api.nvim_get_autocmds({ group = "CrystalNvimDefinitions", event = "FileType" }))
   end)
@@ -145,10 +127,7 @@ describe("crystal-nvim.setup", function()
   end)
 
   it("registers the Tree-sitter update hook", function()
-    load_plugin(lint, conform).setup({
-      lint = false,
-      format = false,
-    })
+    load_plugin(lint, conform).setup({ lint = false, format = false })
 
     local autocommands = vim.api.nvim_get_autocmds({ group = "CrystalNvimTreesitter" })
     assert.equals(1, #autocommands)
@@ -157,10 +136,7 @@ describe("crystal-nvim.setup", function()
   end)
 
   it("leaves the Crystal filetype mapped to the Crystal parser", function()
-    load_plugin(lint, conform).setup({
-      lint = false,
-      format = false,
-    })
+    load_plugin(lint, conform).setup({ lint = false, format = false })
 
     assert.equals("crystal", vim.treesitter.language.get_lang("crystal"))
     assert.are_not.equals("crystal", vim.treesitter.language.get_lang("cr"))
@@ -176,10 +152,7 @@ describe("crystal-nvim.setup", function()
       }
     end
 
-    load_plugin(lint, conform).setup({
-      lint = false,
-      format = false,
-    })
+    load_plugin(lint, conform).setup({ lint = false, format = false })
     vim.api.nvim_exec_autocmds("User", { pattern = "TSUpdate" })
 
     assert.equals("https://github.com/crystal-lang-tools/tree-sitter-crystal", parser_configs.crystal.install_info.url)
@@ -191,12 +164,29 @@ describe("crystal-nvim.setup", function()
       return parser_configs
     end
 
-    load_plugin(lint, conform).setup({
-      lint = false,
-      format = false,
-    })
+    load_plugin(lint, conform).setup({ lint = false, format = false })
     vim.api.nvim_exec_autocmds("User", { pattern = "TSUpdate" })
 
     assert.equals("https://github.com/crystal-lang-tools/tree-sitter-crystal", parser_configs.crystal.install_info.url)
   end)
+
+  local invalid_options = {
+    { { colors = true }, "unknown option 'colors'" },
+    { { lint = "yes" }, "option 'lint' must be a boolean" },
+    { { definitions = "yes" }, "option 'definitions' must be a boolean" },
+    { { definitions = { cache = true } }, "unknown definitions option 'cache'" },
+    { { definitions = { stdlib = "yes" } }, "definitions.stdlib must be a boolean" },
+    { { definitions = { mappings = true } }, "definitions.mappings must be a table" },
+    { { definitions = { mappings = { references = "gr" } } }, "unknown definitions mapping 'references'" },
+    { { definitions = { mappings = { definition = true } } }, "definitions.mappings.definition must be a string or false" },
+  }
+
+  for _, case in ipairs(invalid_options) do
+    it("rejects " .. case[2], function()
+      local ok, message = pcall(load_plugin(lint, conform).setup, case[1])
+
+      assert.is_false(ok)
+      assert.matches("crystal.nvim: " .. case[2], message, 1, true)
+    end)
+  end
 end)
