@@ -166,6 +166,16 @@ describe("crystal-nvim.setup", function()
     assert.equals("TSUpdate", autocommands[1].pattern)
   end)
 
+  it("leaves the Crystal filetype mapped to the Crystal parser", function()
+    load_plugin(lint, conform).setup({
+      lint = false,
+      format = false,
+    })
+
+    assert.equals("crystal", vim.treesitter.language.get_lang("crystal"))
+    assert.are_not.equals("crystal", vim.treesitter.language.get_lang("cr"))
+  end)
+
   it("adds Crystal to the legacy Tree-sitter parser registry", function()
     local parser_configs = {}
     package.preload["nvim-treesitter.parsers"] = function()

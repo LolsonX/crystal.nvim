@@ -135,9 +135,6 @@ conform.formatters_by_ft.crystal = conform.formatters_by_ft.crystal or {}
 table.insert(conform.formatters_by_ft.crystal, "crystal")
 ```
 
-**Treesitter**:
-```lua
-vim.treesitter.language.register("crystal", { "cr" })
-```
+**Treesitter**: Neovim maps the `crystal` filetype to the `crystal` parser, so no language registration is needed.
 
 Queries from `queries/crystal/endwise.scm` are automatically discovered through Neovim's runtimepath.

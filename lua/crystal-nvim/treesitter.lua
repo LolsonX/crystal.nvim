@@ -22,8 +22,6 @@ local function register_parser()
 end
 
 function M.setup()
-  vim.treesitter.language.register("crystal", { "cr" })
-
   local group = vim.api.nvim_create_augroup("CrystalNvimTreesitter", { clear = true })
   vim.api.nvim_create_autocmd("User", {
     group = group,
